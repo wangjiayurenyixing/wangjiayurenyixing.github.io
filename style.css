@@ -259,3 +259,75 @@ main, .bar, .inline, .row, .user .inline>div, .panel>div,.writer,.writer .sheet,
  .dialogtitle .square {width:42px;height:42px}
  .full {min-height:45px}
 }
+/* Account portraits use a stable square while the versioned thumbnail loads. */
+.avatar {position:relative;overflow:hidden;line-height:1;isolation:isolate}
+.avatar img {position:absolute;inset:0;border-radius:50%;width:100%;height:100%;object-fit:cover}
+.bar nav .avatar {width:1.4rem;height:1.4rem;box-shadow:0 0 0 1px var(--line)}
+.bar nav .active .avatar {box-shadow:0 0 0 2px var(--paper),0 0 0 3px var(--sea)}
+.panel.user .inline button.change-portrait {position:relative;display:inline-flex;padding:0;border-radius:50%;min-height:0;line-height:1;overflow:visible}
+.change-portrait .camera {position:absolute;right:0;bottom:0;display:grid;place-items:center;width:1.65rem;height:1.65rem;border:2px solid var(--paper);border-radius:50%;background:var(--sea);color:var(--paper)}
+.panel.user .inline .camera svg {width:.875rem;height:.875rem}
+.panel.user .inline .portrait-link {font-size:.8125rem;min-height:0;padding:.35rem 0 .1rem;display:flex;color:var(--sea);font-weight:600}
+.settings-portrait {display:flex;align-items:center;gap:.9rem;margin-bottom:1.1rem}
+.settings-portrait .avatar {width:3.2rem;height:3.2rem;font-size:1.3rem}
+.settings-portrait .link {margin:0 0 3px;min-height:0}
+.admin-identity {display:flex;align-items:center;gap:.6rem;overflow-wrap:anywhere}
+.admin-identity .avatar {width:2rem;height:2rem}
+#avatar-dialog {max-width:calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));max-height:92vh;max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow-y:auto;overscroll-behavior:contain;scroll-padding:3.5rem 0 .8rem}
+#avatar-dialog .dialogtitle {margin-bottom:1.1rem}
+#avatar-dialog [hidden] {display:none!important}
+#avatar-dialog .portrait-view {text-align:center;min-width:0}
+#avatar-dialog .portrait-options {min-width:0}
+#avatar-dialog .portrait-circle {height:auto;width:min(12.2rem,52vw,30vh);min-width:6rem;aspect-ratio:1;margin:.45rem auto .85rem;box-shadow:0 0 0 .25rem var(--paper),0 0 0 .33rem var(--line);border-radius:50%}
+.portrait-circle canvas,.portrait-placeholder,.portrait-placeholder .avatar {width:100%;height:100%;border-radius:50%;font-size:clamp(2rem,10vw,4.4rem);vertical-align:top}
+.portrait-circle canvas {display:block;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.portrait-circle canvas:active {cursor:grabbing}
+.portrait-circle canvas:focus-visible {outline:2px solid var(--sea);outline-offset:4px}
+.portrait-zoom {display:flex;gap:.25rem;align-items:center;justify-content:center;width:min(100%,18rem);margin:0 auto}
+.portrait-zoom input {box-shadow:none;border:none;padding:0;height:1.7rem;width:auto;min-width:0;flex:1;accent-color:var(--sea);cursor:pointer}
+.portrait-zoom input:focus-visible {outline:2px solid var(--sea)}
+.portrait-zoom button {width:2.1rem;min-height:2.1rem;color:var(--sea);border-radius:50%}
+.portrait-zoom button:hover {background:var(--tint)}
+.portrait-zoom button:disabled {opacity:.35}
+#avatar-dialog small {display:block;text-align:center;font-size:.78rem;line-height:1.5}
+.portrait-options .full {margin:.72rem 0 .4rem;background:var(--tint);color:var(--sea);min-height:2.8rem}
+.portrait-options .full:hover {box-shadow:inset 0 0 0 1px var(--sea)}
+.portrait-presets {margin:1.1rem auto .8rem;display:flex;align-items:center;justify-content:center;gap:clamp(6px,2.3vw,.82rem)}
+.portrait-presets button {min-height:0;aspect-ratio:1;width:min(15%,2.75rem);border-radius:50%;flex:0 1 auto}
+.portrait-presets img {width:100%;height:100%;border-radius:inherit;aspect-ratio:1}
+.portrait-presets button[aria-pressed=true] {box-shadow:0 0 0 2px var(--paper),0 0 0 4px var(--sea)}
+#avatar-dialog .portrait-notice {text-align:center;font-size:.81rem;color:var(--muted);overflow-wrap:anywhere}
+.portrait-error:not(:empty) {color:var(--red);margin-top:.6rem;overflow-wrap:anywhere}
+.portrait-buttons {display:flex;align-items:center;gap:.65rem;justify-content:flex-end;flex-wrap:wrap;margin-top:1.18rem}
+.portrait-buttons .text {margin-right:auto}
+.portrait-buttons button {min-height:2.65rem}
+.portrait-buttons [data-part=save]:disabled {opacity:.55}
+@media(max-width:1010px) and (min-width:621px){.bar nav .avatar {display:none}}
+@media(max-width:620px){
+ .bar nav .avatar {width:21px;height:21px}
+ .change-portrait .camera {width:23px;height:23px}
+ .portrait-buttons .text {font-size:13px}
+ .portrait-buttons {gap:7px}
+ #avatar-dialog {padding:1.25rem}
+}
+@media(max-width:360px){
+ #avatar-dialog {padding:1rem}
+ .portrait-buttons .primary,.portrait-buttons .soft {padding:0 11px;font-size:13px}
+ .portrait-buttons .text {font-size:12px}
+ .portrait-buttons {gap:6px}
+ .portrait-buttons button {min-height:39px}
+ #avatar-dialog .portrait-circle {width:min(49vw,25vh)}
+}
+@media(max-height:500px) and (min-width:480px) {
+ .bar nav .avatar {display:none}
+ #avatar-dialog {width: min(38rem,96vw);padding: .6rem 1rem 1rem}
+ #avatar-dialog .dialogtitle {margin-bottom:.45rem}
+ .portrait-layout {display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.25fr);gap:1rem;align-items:center}
+ #avatar-dialog .portrait-circle {width:min(10rem,39vh,28vw);margin-bottom:.43rem}
+ .portrait-presets {margin:.7rem 0;gap:.6rem}
+ .portrait-buttons {margin-top:.65rem;gap:.5rem}
+ .portrait-buttons .text {font-size:12px}
+ .portrait-buttons .soft,.portrait-buttons .primary {padding:0 11px;font-size:13px}
+ .portrait-options .full {margin-top:0;min-height:38px}
+ .portrait-zoom button {width:1.8rem;min-height:1.9rem}
+}
