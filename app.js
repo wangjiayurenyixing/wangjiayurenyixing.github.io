@@ -1,7 +1,7 @@
 import {icons} from './icons.js?v=67-3';
-import {avatar,chooseAvatar,refreshPortraits} from './portrait.js?v=67-3';
+import {avatar,chooseAvatar,refreshPortraits} from './portrait.js?v=67-4';
 import {categories,covers} from './shared.js';
-import {endpoint} from './config.js';
+import {requestJson,readyRoute,directEntry} from './config.js?v=67-4';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],main=$('#main'),head=$('#head'),modal=$('#modal');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon=(name,size=18)=>`<svg class="ico" style="--size:${size/16}rem" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${(icons[name]||icons.BookOpen).map(([tag,p])=>`<${tag} ${Object.entries(p).map(([k,v])=>`${k}="${v}"`).join(' ')}/>`).join('')}</svg>`;
@@ -18,15 +18,27 @@ function notify(text){let box=$('#toast');box.textContent=text;box.classList.add
 function show(title,body,wide=''){modal.className=wide;modal.innerHTML=`<div class="row dialogtitle"><h2 id="modal-title">${esc(title)}</h2>${small('close','关闭','X')}</div>${body}<p id="problem" role="alert"></p>`;if(!modal.open)modal.showModal();modal.scrollTop=0;
  const first=modal.querySelector('input:not([type=hidden]),textarea');
  if(first&&innerHeight>485)first.focus({preventScroll:true});}
-function error(e){let msg=e?.message||'操作失败，请重试';if(modal.open&&$('#problem'))$('#problem').textContent=msg;else notify(msg)}
-async function api(path,body,signal){const headers={};if(token)headers.Authorization='Bearer '+token;if(body)headers['Content-Type']='application/json';let r;try{r=await fetch(endpoint+'/api/'+path,{headers,method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,signal:signal||(typeof AbortSignal.timeout==='function'?AbortSignal.timeout(18000):undefined),cache:'no-store'})}catch{throw Error('暂时连不上书院，请检查网络后重试')}
- let d;try{d=await r.json()}catch{throw Error('服务暂时不可用，请稍后重试')}
- if(!r.ok){if(r.status===401){signOut();header()}throw Error(d.error||'请求失败，请稍后重试')}return d}
+function connectionLink(){
+ return '<a class="link connection-link" href="'+directEntry+'" target="_blank" rel="noopener noreferrer">打开另一入口</a>';
+}
+function error(e){
+ const msg=e?.message||'操作失败，请重试';
+ const problem=modal.open&&$('#problem');
+ if(!problem)return notify(msg);
+ problem.textContent=msg;
+ if(e?.connection)problem.insertAdjacentHTML('beforeend',connectionLink());
+ problem.scrollIntoView({block:'nearest'});
+}
+async function api(path,body,signal){
+ const {res:r,json:d}=await requestJson(path,body,token,signal);
+ if(!r.ok){if(r.status===401){signOut();header()}throw Error(d.error||'请求失败，请稍后重试')}
+ return d;
+}
 function signOut(){user=null;token='';store.set('session',null)}function accept(v){user=v.user;token=v.token;store.set('session',token);header()}
 function header(){head.innerHTML=`<div class="wrap bar"><a href="#/" data-do="home" class="logo"><span>${icon('BookOpen',30)}${icon('Waves',29)}</span>67书院</a><nav aria-label="主导航">${[['','首页','Compass'],['shelf','书架','BookMarked'],['me','我的','UserRound']].map(([r,t,i])=>`<a class="${route===r?'active':''}" ${route===r?'aria-current="page"':''} href="#/${r}" data-do="${r||'home'}">${r==='me'&&user?.avatar?avatar(user):icon(i,17)}${t}</a>`).join('')}${user?.admin?`<a href="#/admin" class="${route==='admin'?'active':''}">${icon('ShieldCheck',17)}管理</a>`:''}</nav><div class="actions"><form id="search" role="search"><button aria-label="搜索作品">${icon('Search',17)}</button><input type="search" name="q" aria-label="搜索作品或作者" maxlength="70" placeholder="搜索作品或作者" value="${esc(keyword)}"></form>${small('searchpop','搜索','Search','mob')}${small('dark',night?'切换浅色':'切换深色',night?'Sun':'Moon','mode')}${button('write','<span>写小说</span>','PenLine','primary write','aria-label="写小说"')}</div></div>`}
 function go(where){let hash='#/'+where;if(location.hash===hash)paint();else location.hash=hash}
 function gate(fn){if(user)return fn();afterLogin=fn;auth('login')}
-function auth(kind='login'){let fresh=kind==='register';show(fresh?'注册 67书院 账号':'登录 67书院',`<p class="muted">${fresh?'只需昵称和密码，注册后自动分配六位数字 ID。':'使用 67书院 账号继续写作、评论和收藏。'}</p><form id="${kind}">${field(fresh?'昵称':'昵称或六位 ID','name','text',fresh?'希望大家怎么称呼你？':'输入昵称或 ID','maxlength="24" autocomplete="username"')}${field('密码','password','password','至少 8 个字符',`minlength="8" maxlength="128" autocomplete="${fresh?'new':'current'}-password"`)}${fresh?field('确认密码','confirm','password','再输入一次密码','autocomplete="new-password" maxlength="128" minlength="8"')+'<small>注册即同意遵守社区约定，禁止侵犯他人权益。</small>':''}<button class="primary full">${fresh?'注册并登录':'登录'}</button></form><p class="swap">${fresh?'有账号了？':'第一次来？'}${button(fresh?'login':'register',fresh?'去登录':'注册账号','','link')}</p>`)}
+function auth(kind='login'){readyRoute().catch(()=>{});let fresh=kind==='register';show(fresh?'注册 67书院 账号':'登录 67书院',`<p class="muted">${fresh?'昵称支持中文、英文或混合输入，注册后自动分配六位数字 ID。':'使用 67书院 账号继续写作、评论和收藏。'}</p><form id="${kind}">${field(fresh?'昵称':'昵称或六位 ID','name','text',fresh?'希望大家怎么称呼你？':'输入昵称或 ID','maxlength="24" autocomplete="username" autocapitalize="none" spellcheck="false"')}${field('密码','password','password','至少 8 个字符',`minlength="8" maxlength="128" autocomplete="${fresh?'new':'current'}-password"`)}${fresh?field('确认密码','confirm','password','再输入一次密码','autocomplete="new-password" maxlength="128" minlength="8"')+'<small>注册即同意遵守社区约定，禁止侵犯他人权益。</small>':''}<button class="primary full">${fresh?'注册并登录':'登录'}</button></form><p class="swap">${fresh?'有账号了？':'第一次来？'}${button(fresh?'login':'register',fresh?'去登录':'注册账号','','link')}</p>`)}
 function ask(title,desc,action,label='确定',reason=false){pending=action;show(title,`<p class="muted">${esc(desc)}</p><form id="ask">${reason?'<label class="field">原因<textarea name="reason" required maxlength="180" rows="3" placeholder="请简要说明原因"></textarea></label>':''}<div class="end">${button('close','取消','','soft')}<button class="primary">${label}</button></div></form>`)}
 let pending=null;
 function hero(){
@@ -74,7 +86,7 @@ async function load(fresh=true){
   $('#more').innerHTML=r.more?button('more','加载更多','ChevronDown','soft'):'';
  }catch(e){
   if(seq!==activity||!box.isConnected)return;
-  if(fresh)box.innerHTML=empty('暂时无法读取作品',e.message,button('reload','重试','RefreshCw','soft'));
+  if(fresh)box.innerHTML=empty('暂时无法读取作品',e.message,button('reload','重试','RefreshCw','soft')+(e.connection?connectionLink():''));
   else{$('#more').innerHTML=button('more','重试','','soft');error(e)}
  }
 }
@@ -141,7 +153,15 @@ async function interact(el){let {do:act,kind,id,value,action}=el.dataset;switch(
  case 'about':show('关于67书院','<div class="about"><p>这里收藏以汪嘉昱、任奕行为主角的虚构故事。欢迎原创，所有故事仅作文学创作，请勿对号入座。</p><p>请勿上传他人隐私、冒充他人、抄袭、骚扰或发布露骨内容。发现不合适的作品或评论，可在阅读页举报。站长可下架、恢复内容或停用账号。</p><p>作品与评论会公开显示昵称。账号与旧博客分开，请记住昵称、六位 ID 和密码。草稿只向本人展示，本机暂存保存在当前浏览器。</p><p>热度按每个赞 2 分、每条公开评论 3 分计算，同分时新作在前。置顶作品优先。</p></div>');break;
  }}
 async function submit(f){const d=Object.fromEntries(new FormData(f));switch(f.id){case 'search':case 'mobileSearch':keyword=d.q.trim();category='';modal.close();go('');break;case 'adminsearch':adminSearch=d.q.trim();step=0;await adminRows();break;
- case 'login':case 'register':{let fresh=f.id==='register';if(fresh&&d.password!==d.confirm)throw Error('两次密码不一致');const v=await api(f.id,fresh?{nickname:d.name,password:d.password}:d);accept(v);if(fresh){show('注册成功',`<p>你好，${esc(user.nickname)}。你的六位登录 ID 是</p><div class="newid">${user.id}</div><p class="muted">记下这个号码，也可以直接使用昵称登录。</p>${button('continue','进入书院','','primary full')}`)}else{modal.close();const fn=afterLogin;afterLogin=null;if(fn)await fn();else await paint();notify('登录成功')}break}
+ case 'login':case 'register':{let fresh=f.id==='register';if(fresh&&d.password!==d.confirm)throw Error('两次密码不一致');
+ const submitButton=f.querySelector('[type=submit],button.primary');
+ const label=submitButton.textContent;
+ submitButton.textContent=fresh?'正在注册…':'正在登录…';
+ submitButton.disabled=true;
+ let v;
+ try{v=await api(f.id,fresh?{nickname:d.name,password:d.password}:d)}
+ finally{submitButton.textContent=label;submitButton.disabled=false}
+ accept(v);if(fresh){show('注册成功',`<p>你好，${esc(user.nickname)}。你的六位登录 ID 是</p><div class="newid">${user.id}</div><p class="muted">记下这个号码，也可以直接使用昵称登录。</p>${button('continue','进入书院','','primary full')}`)}else{modal.close();const fn=afterLogin;afterLogin=null;if(fn)await fn();else await paint();notify('登录成功')}break}
  case 'profile':user=(await api('profile',d)).user;modal.close();await paint();notify('昵称已更新');break;
  case 'password':if(d.next!==d.confirm)throw Error('两次密码不一致');accept(await api('password',{old:d.old,next:d.next}));modal.close();notify('密码已修改');break;
  case 'ask':{const act=pending;await act(d.reason);modal.close();break}

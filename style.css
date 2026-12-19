@@ -331,3 +331,5 @@ main, .bar, .inline, .row, .user .inline>div, .panel>div,.writer,.writer .sheet,
  .portrait-options .full {margin-top:0;min-height:38px}
  .portrait-zoom button {width:1.8rem;min-height:1.9rem}
 }
+.connection-link {display:inline-flex;align-items:center;padding:.35rem .15rem;margin-left:.45rem;text-decoration:underline;text-underline-offset:.18em}
+#problem .connection-link {display:flex;justify-content:center;margin:.22rem 0 0;min-height:2.5rem}
