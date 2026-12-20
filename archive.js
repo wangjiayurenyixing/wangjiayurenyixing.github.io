@@ -1,6 +1,6 @@
 import { Zip, ZipDeflate, ZipPassThrough } from './archive-zip.js';
 import { buildCatalogue, archivePages, archiveStamp } from './archive-pages.js?v=67-6';
-import { readyRoute } from './config.js?v=67-4';
+import { readyRoute } from './config.js?v=67-7';
 
 const pause = () => new Promise((done) => setTimeout(done, 0));
 const changed = () => new Error('书院内容刚刚发生变化，请再下载一次。');

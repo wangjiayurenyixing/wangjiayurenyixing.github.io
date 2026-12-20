@@ -1,4 +1,4 @@
-import { endpoint } from './config.js?v=67-4';
+import { endpoint } from './config.js?v=67-7';
 
 const SIZE = 320;
 const MAX_BYTES = 10 * 1024 * 1024;

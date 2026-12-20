@@ -67,3 +67,7 @@ export async function requestJson(path,body,token,signal){
   }
   throw unreachable(!!body,path);
 }
+
+export function liveAddresses() {
+  return hosted ? [endpoint, ...targets.filter(base => base !== endpoint)] : [location.origin];
+}

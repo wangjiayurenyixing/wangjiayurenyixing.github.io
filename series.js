@@ -70,13 +70,13 @@ export function createSerialUI({
       : `<span>${s.complete ? '全书完' : '已是最新'}</span>`;
     return `<div class="chapter-nav" role="navigation" aria-label="章节导航">${back}<a class="to-index" href="${url(s.seriesId)}">${icon('AlignLeft', 16)}目录</a>${next}</div>`;
   }
-  async function directory(id, seq) {
+  async function directory(id, seq, active = () => true) {
     const result = await api('series?id=' + encodeURIComponent(id));
-    if (seq !== pageVersion()) return;
+    if (seq !== pageVersion() || !active()) return;
     viewer = result;
     const { book: b, chapters } = result,
       owner = b.uid === user()?.id;
-    const recent = chapters.find((c) => c.id === store.get(progressKey(id)));
+    const recent = chapters.find((c) => c.id === (result.recentId || store.get(progressKey(id))));
     const target = recent || chapters[0];
     const length = chapters.reduce((sum, c) => sum + c.length, 0);
     const update = chapters.reduce((time, c) => Math.max(time, c.published), 0);
@@ -107,9 +107,9 @@ export function createSerialUI({
     const v = await api('my-series');
     return v.items;
   }
-  async function manager(seq) {
+  async function manager(seq, active = () => true) {
     const books = await listMine();
-    if (seq !== pageVersion()) return;
+    if (seq !== pageVersion() || !active()) return;
     mine = books;
     const target = $('#my-books');
     if (!target) return;

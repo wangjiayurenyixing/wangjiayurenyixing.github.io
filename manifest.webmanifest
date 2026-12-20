@@ -1,0 +1,22 @@
+{
+  "id": "./",
+  "name": "67书院",
+  "short_name": "67书院",
+  "description": "汪嘉昱与任奕行的小说共创社区",
+  "lang": "zh-CN",
+  "start_url": "./#/",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f9faf7",
+  "theme_color": "#f9faf7",
+  "icons": [
+    {"src":"app-icons/192.png","type":"image/png","sizes":"192x192"},
+    {"src":"app-icons/512.png","type":"image/png","sizes":"512x512"},
+    {"src":"app-icons/512.png","type":"image/png","sizes":"512x512","purpose":"maskable"}
+  ],
+  "shortcuts": [
+    {"name":"我的书架","url":"./#/shelf"},
+    {"name":"写小说","url":"./#/write"},
+    {"name":"我的作品","url":"./#/me"}
+  ]
+}

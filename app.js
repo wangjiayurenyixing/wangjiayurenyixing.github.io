@@ -1,8 +1,10 @@
-import {createSerialUI} from './series.js?v=67-5';
+import {installExports} from './exports-native.js?v=67-7';
+import {observeLibrary} from './live.js?v=67-7';
+import {createSerialUI} from './series.js?v=67-7';
 import {icons} from './icons.js?v=67-6';
-import {avatar,chooseAvatar,refreshPortraits} from './portrait.js?v=67-4';
-import {categories,covers,community} from './shared.js?v=67-6';
-import {requestJson,readyRoute,directEntry} from './config.js?v=67-4';
+import {avatar,chooseAvatar,refreshPortraits} from './portrait.js?v=67-7';
+import {categories,covers,community} from './shared.js?v=67-7';
+import {requestJson,readyRoute,directEntry,liveAddresses} from './config.js?v=67-7';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],main=$('#main'),head=$('#head'),modal=$('#modal');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon=(name,size=18)=>`<svg class="ico" style="--size:${size/16}rem" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${(icons[name]||icons.BookOpen).map(([tag,p])=>`<${tag} ${Object.entries(p).map(([k,v])=>`${k}="${v}"`).join(' ')}/>`).join('')}</svg>`;
@@ -13,6 +15,7 @@ const date=t=>new Date(t).toLocaleDateString('zh-CN',{year:'numeric',month:'2-di
 
 const textBody=t=>t.split(/\n+/).filter(x=>x.trim()).map(x=>`<p>${esc(x)}</p>`).join('');
 const store={get(k){try{return localStorage.getItem('cx-'+k)||''}catch{return ''}},set(k,v){try{if(v===null)localStorage.removeItem('cx-'+k);else localStorage.setItem('cx-'+k,v);return true}catch{return false}}};
+let refreshService, writing=0, painting=0, revision=0, searching=0;
 let user=null,token=store.get('session'),route='',param='',version=0,activity=0,toastTimer,afterLogin=null,scope='all',sort=store.get('sort')||'new',category='',keyword='',page=0,current=null,reply=null,edited=null,adminTab='reports',adminSearch='',step=0,night=store.get('dark')==='1',font=Math.min(28,Math.max(15,+store.get('font')||19));
 document.documentElement.classList.toggle('night',night);
 function notify(text){let box=$('#toast');box.textContent=text;box.classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>box.classList.remove('on'),3200)}
@@ -31,8 +34,14 @@ function error(e){
  problem.scrollIntoView({block:'nearest'});
 }
 async function api(path,body,signal){
- const {res:r,json:d}=await requestJson(path,body,token,signal);
- if(!r.ok){if(r.status===401){signOut();header()}throw Error(d.error||'请求失败，请稍后重试')}
+ const ticket=token;
+ if(body){writing++;revision++}
+ let response;
+ try { response=await requestJson(path,body,ticket,signal) }
+ finally { if(body){writing--;revision++} }
+ if(ticket!==token)throw Error('登录状态已改变，请刷新');
+ const {res:r,json:d}=response;
+ if(!r.ok){if(r.status===401){if(route==='write')cacheDraft();signOut();header();if(route==='admin'||route==='me'||route==='shelf')void paint()}throw Object.assign(Error(d.error||'请求失败，请稍后重试'),{status:r.status})}
  return d;
 }
 function signOut(){releaseArchive();user=null;token='';store.set('session',null)}function accept(v){user=v.user;token=v.token;store.set('session',token);header()}
@@ -64,6 +73,10 @@ function tabs(options,value,act){return `<div class="tabs">${options.map(([id,na
 function sortMenu(){return `<label class="sort">${icon(sort==='hot'?'Flame':'Clock3',16)}<select aria-label="作品排序" id="sort">${[['new','最新发布'],['hot','热度优先'],['like','最多点赞'],['old','最早发布']].map(([v,n])=>`<option value="${v}" ${sort===v?'selected':''}>${n}</option>`).join('')}</select>${icon('ChevronDown',15)}</label>`}
 function listing(){return `<section id="discover"><div class="row tools"><h2>${scope==='all'?(keyword?'搜索结果':'发现作品'):({mine:'我的作品',draft:'草稿箱',save:'我的收藏',like:'我的点赞',following:'正在追读'}[scope])}<span class="total" id="count"></span></h2>${scope==='all'?button('reload','刷新','RefreshCw','refresh text'): ''}${scope==='all'?tabs([['','全部'],...categories.map(s=>[s,s])],category,'category'):''}${sortMenu()}</div>${keyword?`<div class="query">${button('clear','<span>“'+esc(keyword)+'”</span>','X','soft','aria-label="清除搜索"')}</div>`:''}<div id="grid" class="grid" aria-live="polite"></div><div id="more"></div></section>`}
 async function load(fresh=true){
+ searching++;
+ try {return await loadList(fresh)} finally {searching--}
+}
+async function loadList(fresh){
  const seq=++activity, box=$('#grid');
  if(!box)return;
  const n=fresh?0:page+1;
@@ -73,6 +86,14 @@ async function load(fresh=true){
   const r=await api('stories?'+new URLSearchParams({scope,sort,category,q:keyword,page:n}));
   if(seq!==activity||!box.isConnected)return;
   page=n;
+  renderList(box,r,fresh);
+ }catch(e){
+  if(seq!==activity||!box.isConnected)return;
+  if(fresh)box.innerHTML=empty('暂时无法读取作品',e.message,button('reload','重试','RefreshCw','soft')+(e.connection?connectionLink():''));
+  else{$('#more').innerHTML=button('more','重试','','soft');error(e)}
+ }
+}
+function renderList(box,r,fresh){
   const noStories=scope==='all'&&!keyword&&!category&&r.total===0;
   if(scope==='all')setCatalogueState(noStories);
   $('#count').textContent=r.total+(['all','following'].includes(scope)?' 部':' 篇');
@@ -86,19 +107,29 @@ async function load(fresh=true){
      : empty(scope==='following'?'还没有追读的连载':'这里还没有作品',scope==='following'?'在连载封面或目录页点击「追书」，就能在这里找到它。':'',shelf?button('home','去发现作品','','primary'):button('write','写一篇','PenLine','primary'));
   }
   $('#more').innerHTML=r.more?button('more','加载更多','ChevronDown','soft'):'';
- }catch(e){
-  if(seq!==activity||!box.isConnected)return;
-  if(fresh)box.innerHTML=empty('暂时无法读取作品',e.message,button('reload','重试','RefreshCw','soft')+(e.connection?connectionLink():''));
-  else{$('#more').innerHTML=button('more','重试','','soft');error(e)}
- }
 }
 async function home(){scope='all';main.innerHTML=(keyword?'':hero())+listing();await load()}
 async function account(){if(!user){main.innerHTML=`<section class="welcome"><div>${icon('BookOpen',38)}<h1>${route==='shelf'?'我的书架':'我的'}</h1><p>登录后，收藏喜欢的故事，留下评论，或写下自己的篇章。</p><div class="inline">${button('login','登录','','primary')}${button('register','注册账号','','soft')}</div></div></section>`;return}
 const shelf=route==='shelf';scope=(shelf?['save','like','following']:['mine','draft','series']).includes(param)?param:(shelf?'save':'mine');main.innerHTML=(shelf?`<section class="panel row"><h1>我的书架</h1>${tabs([['save','收藏'],['like','点赞'],['following','追书']],scope,'scope')}</section>`:`<section class="panel user"><div class="inline"><button class="change-portrait" type="button" aria-label="编辑头像" title="更换头像" data-do="portrait">${avatar(user)}<span class="camera">${icon('Camera',15)}</span></button><div><h2>${esc(user.nickname)} ${user.admin?'<b class="badge">站长</b>':''}</h2><small>ID ${user.id}　·　${date(user.joined)} 加入</small>${button('portrait','更换头像','','portrait-link')}</div></div><div class="inline">${user.admin?button('admin','管理后台','ShieldCheck','primary'):''}${button('settings','账号设置','Settings','soft')}${button('logout','退出','LogOut','soft')}</div></section>${tabs([['mine','已发布'],['draft','草稿箱'],['series','我的连载']],scope,'scope')}`)+(scope==='series'?'<section id="my-books"><div class="wait">正在读取连载…</div></section>':listing());if(scope==='series')await serial.manager(version);else await load()}
 function settings(){show('账号设置',`<div class="settings-portrait">${avatar(user)}<div>${button('portrait','更换头像','Camera','link')}<p class="muted">登录 ID：${user.id}</p></div></div><form id="profile">${field('昵称','nickname','text','昵称',`maxlength="24" value="${esc(user.nickname)}"`)}<button class="soft full">保存昵称</button></form><form id="password">${field('原密码','old','password','当前密码','autocomplete="current-password"')}${field('新密码','next','password','至少 8 个字符','autocomplete="new-password" minlength="8" maxlength="128"')}${field('确认新密码','confirm','password','请再次输入','autocomplete="new-password" minlength="8" maxlength="128"')}<button class="primary full">修改密码并退出其他设备</button></form>`)}
 let commentPage=0;
-async function comments(fresh=true){let id=current.id,target=$('#replies'),n=fresh?0:commentPage+1;let d=await api('comments?id='+id+'&page='+n);if(!target?.isConnected)return;commentPage=n;if(fresh)target.innerHTML='';target.insertAdjacentHTML('beforeend',d.items.map(c=>`<article class="comment">${avatar(c)}<div><strong>${esc(c.nickname)}</strong> <small>${date(c.created)}</small><p>${c.replying?`<b>回复 ${esc(c.replying)}：</b>`:''}${esc(c.body)}</p><div class="inline">${button('reply','回复','','text',`data-id="${c.id}" data-name="${esc(c.nickname)}"`)}${user?.id===c.uid?button('deletecomment','删除','','text',`data-id="${c.id}"`):button('report','举报','','text',`data-id="${c.id}" data-kind="comment"`)}${user?.admin?button('change','隐藏','','text',`data-id="${c.id}" data-action="silence"`):''}</div></div></article>`).join(''));if(fresh&&!d.items.length)target.innerHTML='<p class="wait">还没有评论，来聊聊这个故事吧。</p>';$('#nextcomments').innerHTML=d.more?button('morecomments','更多评论','','soft'):''}
-async function read(seq){const s=(await api('story?id='+encodeURIComponent(param))).item;if(seq!==version)return;current=s;reply=null;document.title=s.title+' · 67书院';main.innerHTML=`<div class="reader"><div class="row readtools">${button('back','返回','ArrowLeft','text')}<div class="inline">${small('smaller','缩小字号','Minus')}<span id="size">${font}</span>${small('larger','放大字号','Plus')}${small('copy','复制链接','Share2')}${small('dark','切换明暗',night?'Sun':'Moon')}</div></div><article class="sheet">${s.seriesId?serial.chapterTag(s):`<span class="pill">${esc(s.category)}</span>`}<h1>${esc(s.title)}</h1><div class="inline meta">${avatar(s)}${esc(s.nickname)}<small>${date(s.published)} · ${s.length} 字</small></div><img class="chapter" src="images/${s.cover}.webp" alt=""><div class="prose" style="font-size:${font/16}rem">${textBody(s.body)}</div>${serial.chapterNav(s)}<div class="interact" data-key="${s.id}">${mark(s,'like',true)}${mark(s,'save',true)}${user?.id===s.uid?button('edit','编辑','Pencil','text'):button('report','举报','Flag','text',`data-id="${s.id}" data-kind="story"`)}${user?.admin?button('change','下架','','danger',`data-id="${s.id}" data-action="hide"`):''}</div></article><section class="sheet" id="comments"><h2>评论 <span class="total" id="ncomments">${s.comments}</span></h2>${user?`<form id="comment"><div id="replyto"></div><textarea name="body" aria-label="评论内容" placeholder="说说你的感受…" required maxlength="800" rows="3"></textarea><div class="end"><button class="primary">${icon('Send',16)}发布评论</button></div></form>`:`<p class="muted">${button('login','登录','','link')} 后可以评论和回复。</p>`}<div id="replies"></div><div id="nextcomments"></div></section></div>`;await comments();if(location.hash.endsWith('/comments'))$('#comments')?.scrollIntoView()}
+async function comments(fresh=true){
+ const id=current.id, target=$('#replies'), n=fresh?0:commentPage+1;
+ const d=await api('comments?id='+id+'&page='+n);
+ if(!target?.isConnected)return;
+ commentPage=n;
+ renderComments(target,d,fresh);
+}
+function renderComments(target,d,fresh){
+ if(fresh)target.innerHTML='';
+ target.insertAdjacentHTML('beforeend',d.items.map(c=>`<article class="comment">${avatar(c)}<div><strong>${esc(c.nickname)}</strong> <small>${date(c.created)}</small><p>${c.replying?`<b>回复 ${esc(c.replying)}：</b>`:''}${esc(c.body)}</p><div class="inline">${button('reply','回复','','text',`data-id="${c.id}" data-name="${esc(c.nickname)}"`)}${user?.id===c.uid?button('deletecomment','删除','','text',`data-id="${c.id}"`):button('report','举报','','text',`data-id="${c.id}" data-kind="comment"`)}${user?.admin?button('change','隐藏','','text',`data-id="${c.id}" data-action="silence"`):''}</div></div></article>`).join(''));
+ if(fresh&&!d.items.length)target.innerHTML='<p class="wait">还没有评论，来聊聊这个故事吧。</p>';
+ $('#nextcomments').innerHTML=d.more?button('morecomments','更多评论','','soft'):''
+}
+function renderArticle(s){return `<article class="sheet">${s.seriesId?serial.chapterTag(s):`<span class="pill">${esc(s.category)}</span>`}<h1>${esc(s.title)}</h1><div class="inline meta">${avatar(s)}${esc(s.nickname)}<small>${date(s.published)} · ${s.length} 字</small></div><img class="chapter" src="images/${s.cover}.webp" alt=""><div class="prose" style="font-size:${font/16}rem">${textBody(s.body)}</div>${serial.chapterNav(s)}<div class="interact" data-key="${s.id}">${mark(s,'like',true)}${mark(s,'save',true)}${user?.id===s.uid?button('edit','编辑','Pencil','text'):button('report','举报','Flag','text',`data-id="${s.id}" data-kind="story"`)}${user?.admin?button('change','下架','','danger',`data-id="${s.id}" data-action="hide"`):''}</div></article>`}
+async function read(seq){const s=(await api('story?id='+encodeURIComponent(param))).item;if(seq!==version)return;current=s;reply=null;document.title=s.title+' · 67书院';main.innerHTML=`<div class="reader"><div class="row readtools">${button('back','返回','ArrowLeft','text')}<div class="inline">${small('smaller','缩小字号','Minus')}<span id="size">${font}</span>${small('larger','放大字号','Plus')}${small('copy','复制链接','Share2')}${small('dark','切换明暗',night?'Sun':'Moon')}</div></div>${renderArticle(s)}<section class="sheet" id="comments"><h2>评论 <span class="total" id="ncomments">${s.comments}</span></h2>${user?`<form id="comment"><div id="replyto"></div><textarea name="body" aria-label="评论内容" placeholder="说说你的感受…" required maxlength="800" rows="3"></textarea><div class="end"><button class="primary">${icon('Send',16)}发布评论</button></div></form>`:`<p class="muted">${button('login','登录','','link')} 后可以评论和回复。</p>`}<div id="replies"></div><div id="nextcomments"></div></section></div>`;
+ if(s.seriesId && user)api('progress',{id:s.id,seriesId:s.seriesId}).catch(()=>{});
+ await comments();if(location.hash.endsWith('/comments'))$('#comments')?.scrollIntoView()}
 const requestedBook=()=>param==='new'?(location.hash.split('/')[3]||''):'';
 const draftKey=()=>`draft-${user?.id}-${requestedBook()?'series-'+requestedBook():param||'new'}`;
 function draftPayload(){let form=$('#editor');const v=Object.fromEntries(new FormData(form));return {...v,seriesId:v.seriesId||null,chapter:v.seriesId&&v.chapter?Number(v.chapter):null,cover:Number(v.cover),id:edited?.id||null,version:edited?.updated||0}}
@@ -178,12 +209,12 @@ async function exportPages() {
     if (bar) bar.value = percent;
   }
   try {
-    const { createArchive } = await import('./archive.js?v=67-6');
+    const { createArchive } = await import('./archive.js?v=67-7');
     const result = await createArchive({ api, signal: operation.signal, report });
     if (operation.signal.aborted || !user?.admin || route !== 'admin' || runningArchive !== operation)
       return;
     const { zip, book, ...summary } = result;
-    lastArchive = { ...summary, zip: URL.createObjectURL(zip), book: URL.createObjectURL(book) };
+    lastArchive = { ...summary, zipBlob:zip, bookBlob:book, zip: URL.createObjectURL(zip), book: URL.createObjectURL(book) };
     runningArchive = null;
     renderArchive();
     $('#export-note a[download]')?.click();
@@ -208,7 +239,11 @@ async function exportPages() {
 }
 async function admin(seq){if(!user?.admin){main.innerHTML=empty('需要管理员权限','',button('me','返回我的','','soft'));return}const totals=await api('admin/totals');if(seq!==version)return;main.innerHTML=`<div class="admin"><div class="row"><h1>管理后台</h1>${button('me','返回我的','ArrowLeft','text')}</div>${archiveControls()}<div class="metrics">${[['reports','待处理举报'],['stories','作品'],['comments','评论'],['users','用户']].map(([k,n])=>`<button data-do="adminTab" data-value="${k}">${n}<b>${totals[k]}</b></button>`).join('')}</div><div class="sheet"><div class="row adminbar">${tabs([['reports','举报'],['stories','作品'],['comments','评论'],['users','用户'],['audit','操作记录']],adminTab,'adminTab')}<form id="adminsearch"><input name="q" type="search" aria-label="后台搜索" placeholder="搜索" maxlength="70" value="${esc(adminSearch)}"><button aria-label="搜索">${icon('Search')}</button></form></div><div id="rows"></div><div id="adminpages"></div></div></div>`;renderArchive();await adminRows()}
 async function adminRows(){const a=++activity;const d=await api('admin/'+adminTab+'?'+new URLSearchParams({q:adminSearch,page:step}));if(a!==activity||!$('#rows'))return;if(!d.items.length&&step){step--;return adminRows()}$('#rows').innerHTML=d.items.map(admRow).join('')||empty('暂无记录');$('#adminpages').innerHTML=(step?button('prev','上一页','ChevronLeft','soft'):'')+(d.more?button('next','下一页','ChevronRight','soft'):'')}
-let previous='';async function paint(){const seq=++version;activity++;main.classList.remove('no-stories');modal.close();const h=location.hash.slice(2).split('/');previous=route;route=h[0]||'';if(route!=='admin')releaseArchive();param=h[1]||'';if(route!==''){keyword='';category=''}current=null;header();document.title='67书院 · 汪嘉昱 & 任奕行';window.scrollTo(0,0);main.innerHTML='<div class="wait">轻轻翻页…</div>';try{if(route==='story')await read(seq);else if(route==='write')await write(seq);else if(route==='series')await serial.directory(param,seq);else if(['me','shelf'].includes(route))await account();else if(route==='admin')await admin(seq);else await home()}catch(e){if(seq===version)main.innerHTML=empty(e.message,'',button('home','回首页','','soft')+button('retry','重试','','soft'))}}
+let previous='';async function paint(){
+ painting++;
+ try {return await paintRoute()} finally {painting--}
+}
+async function paintRoute(){const seq=++version;activity++;main.classList.remove('no-stories');modal.close();const h=location.hash.slice(2).split('/');previous=route;route=h[0]||'';if(route!=='admin')releaseArchive();param=h[1]||'';if(route!==''){keyword='';category=''}current=null;header();document.title='67书院 · 汪嘉昱 & 任奕行';window.scrollTo(0,0);main.innerHTML='<div class="wait">轻轻翻页…</div>';try{if(route==='story')await read(seq);else if(route==='write')await write(seq);else if(route==='series')await serial.directory(param,seq);else if(['me','shelf'].includes(route))await account();else if(route==='admin')await admin(seq);else await home()}catch(e){if(seq===version)main.innerHTML=empty(e.message,'',button('home','回首页','','soft')+button('retry','重试','','soft'))}}
 async function interact(el){let {do:act,kind,id,value,action}=el.dataset;switch(act){
  case 'home':keyword=category='';go('');break;case 'back':if(route==='story'&&current?.seriesId)go('series/'+current.seriesId);else if(previous==='shelf'||previous==='me')history.back();else go('');break;
  case 'admin':case 'me':case 'shelf':go(act);break;case 'retry':await paint();break;
@@ -274,7 +309,7 @@ async function submit(f){const d=Object.fromEntries(new FormData(f));switch(f.id
  case 'editor':await publish(false);break;
  case 'comment':{const id=current.id;await api('comment',{id,parent:reply,body:d.body});if(!f.isConnected)return;f.reset();reply=null;$('#replyto').innerHTML='';$('#ncomments').textContent=+$('#ncomments').textContent+1;await comments();notify('评论已发布');break}
  }}
-async function busy(el,fn){if(el.dataset.busy)return;el.dataset.busy='1';if(el.tagName==='BUTTON')el.disabled=true;try{if($('#problem'))$('#problem').textContent='';await fn()}catch(e){error(e)}finally{delete el.dataset.busy;if(el.tagName==='BUTTON')el.disabled=false}}
+async function busy(el,fn){if(el.dataset.busy)return;revision++;el.dataset.busy='1';if(el.tagName==='BUTTON')el.disabled=true;try{if($('#problem'))$('#problem').textContent='';await fn()}catch(e){error(e)}finally{revision++;delete el.dataset.busy;if(el.tagName==='BUTTON')el.disabled=false}}
 // TV remotes and keyboard-only browsers: keep native form keys and dialog focus intact.
 function moveFocus(event){
  if(document.querySelector('#avatar-dialog[open]'))return;
@@ -318,4 +353,92 @@ window.addEventListener('storage',e=>{
  if(e.key==='cx-session'&&(e.newValue||'')!==token)location.reload()});
 window.addEventListener('hashchange',paint);
 async function boot(){header();if(token){try{const d=await api('me');if(d.user)user=d.user;else signOut()}catch(e){error(e)}}await paint()}
+
+// Preserve search filters, the number of open pages, the scroll position and all
+// in-progress forms. Never navigate away from an editor in response to a push.
+function liveBusy() {
+  return writing || painting || searching || runningArchive || modal.open ||
+    !!document.querySelector('#avatar-dialog[open], [data-busy], [data-sending]') ||
+    document.activeElement?.matches('select, #search input, #adminsearch input') ||
+    window.getSelection()?.isCollapsed===false;
+}
+async function visiblePages(path, fields, last, valid) {
+  const items = [];
+  for(let n=0; n<=last; n++) {
+    const result = await api(path+'?'+new URLSearchParams({...fields,page:n}));
+    if(!valid()) return null;
+    items.push(...result.items);
+    if(!result.more || n===last) return {...result,items,page:n};
+  }
+}
+async function refreshVisible() {
+  const seq=version, work=activity, generation=revision, ticket=token;
+  const valid=()=>{
+    const same=seq===version && work===activity && generation===revision && ticket===token && !liveBusy();
+    if(!same && seq===version)refreshService?.queue(800);
+    return same;
+  };
+  if(ticket){
+    const next=(await api('me')).user;
+    if(!valid())return;
+    if(!next){
+      if(route==='write')cacheDraft();
+      signOut();header();
+      if(route==='write')notify('登录已过期，正文已在本机保留，请重新登录');
+      else await paint();
+      return;
+    }
+    if(!user || next.nickname!==user.nickname || next.avatar!==user.avatar || next.admin!==user.admin){
+      user=next;header();refreshPortraits(user);
+      if(route==='me'||route==='admin'){await paint();return}
+    }
+  }
+  if(route==='write')return;
+  if(route==='story' && current){
+    try {
+      const s=(await api('story?id='+encodeURIComponent(current.id))).item;
+      if(!valid())return;
+      const result=await visiblePages('comments',{id:s.id},commentPage,valid);
+      if(!result || !valid())return;
+      // The comment form is deliberately outside the replaced elements.
+      if(JSON.stringify(s)!==JSON.stringify(current)){
+        current=s;
+        document.title=s.title+' · 67书院';
+        $('.reader article.sheet').outerHTML=renderArticle(s);
+      }
+      $('#ncomments').textContent=s.comments;
+      commentPage=result.page;
+      renderComments($('#replies'),result,true);
+    }catch(e){
+      if(e.status===404 && valid()){
+        const text=$('#comment textarea')?.value;
+        current=null;
+        main.innerHTML=empty('作品不存在或已下架','',button('home','回首页','','soft'));
+        if(text){const copy=document.createElement('textarea');copy.readOnly=true;copy.value=text;copy.setAttribute('aria-label','未发送的评论');main.append(copy)}
+      }else throw e;
+    }
+    return;
+  }
+  if(route==='series'){
+    try {await serial.directory(param,seq,valid)}
+    catch(e){if(e.status===404 && valid())await paint();else throw e}
+  }else if(route==='me' && user && scope==='series')await serial.manager(seq,valid);
+  else if(route==='admin' && user?.admin && $('#rows')){
+    const totals=await api('admin/totals');
+    if(!valid())return;
+    for(const node of $$('.metrics [data-value]'))node.querySelector('b').textContent=totals[node.dataset.value];
+    await adminRows();
+  }else if($('#grid')){
+    const result=await visiblePages('stories',{scope,sort,category,q:keyword},page,valid);
+    if(!result || !valid())return;
+    page=result.page;
+    renderList($('#grid'),result,true);
+  }else if(!$('.welcome') && !current)await paint();
+}
+
+if('serviceWorker' in navigator && location.protocol==='https:'){
+  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});
+}
+installExports(()=>lastArchive,notify);
+refreshService=observeLibrary({addresses:liveAddresses,refresh:refreshVisible,busy:liveBusy});
 boot();
