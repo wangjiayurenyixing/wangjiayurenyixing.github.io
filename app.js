@@ -1,7 +1,7 @@
 import {createSerialUI} from './series.js?v=67-5';
-import {icons} from './icons.js?v=67-3';
+import {icons} from './icons.js?v=67-6';
 import {avatar,chooseAvatar,refreshPortraits} from './portrait.js?v=67-4';
-import {categories,covers} from './shared.js';
+import {categories,covers,community} from './shared.js?v=67-6';
 import {requestJson,readyRoute,directEntry} from './config.js?v=67-4';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],main=$('#main'),head=$('#head'),modal=$('#modal');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -35,7 +35,7 @@ async function api(path,body,signal){
  if(!r.ok){if(r.status===401){signOut();header()}throw Error(d.error||'请求失败，请稍后重试')}
  return d;
 }
-function signOut(){user=null;token='';store.set('session',null)}function accept(v){user=v.user;token=v.token;store.set('session',token);header()}
+function signOut(){releaseArchive();user=null;token='';store.set('session',null)}function accept(v){user=v.user;token=v.token;store.set('session',token);header()}
 function header(){head.innerHTML=`<div class="wrap bar"><a href="#/" data-do="home" class="logo"><span>${icon('BookOpen',30)}${icon('Waves',29)}</span>67书院</a><nav aria-label="主导航">${[['','首页','Compass'],['shelf','书架','BookMarked'],['me','我的','UserRound']].map(([r,t,i])=>`<a class="${route===r?'active':''}" ${route===r?'aria-current="page"':''} href="#/${r}" data-do="${r||'home'}">${r==='me'&&user?.avatar?avatar(user):icon(i,17)}${t}</a>`).join('')}${user?.admin?`<a href="#/admin" class="${route==='admin'?'active':''}">${icon('ShieldCheck',17)}管理</a>`:''}</nav><div class="actions"><form id="search" role="search"><button aria-label="搜索作品">${icon('Search',17)}</button><input type="search" name="q" aria-label="搜索作品或作者" maxlength="70" placeholder="搜索作品或作者" value="${esc(keyword)}"></form>${small('searchpop','搜索','Search','mob')}${small('dark',night?'切换浅色':'切换深色',night?'Sun':'Moon','mode')}${button('write','<span>写小说</span>','PenLine','primary write','aria-label="写小说"')}</div></div>`}
 function go(where){let hash='#/'+where;if(location.hash===hash)paint();else location.hash=hash}
 function gate(fn){if(user)return fn();afterLogin=fn;auth('login')}
@@ -127,9 +127,88 @@ const adminLabels={hide:'下架作品',restore:'恢复作品',pin:'置顶作品'
 const changeButton=(a,id)=>button('change',adminLabels[a],'',(['suspend','hide','silence'].includes(a)?'soft danger':'soft'),`data-id="${id}" data-action="${a}"`);
 function admRow(v){let content='',buttons='',title='',when=v.created||v.published||v.joined;const see=button('inspect','查看正文','','soft',`data-id="${v.id}"`);if(adminTab==='stories'){title=(v.seriesId?'《'+v.seriesTitle+'》第 '+v.chapter+' 章 · ':'')+v.title+(v.hidden?' · 已下架':v.pinned?' · 置顶':'');content=v.summary;buttons=see+(v.hidden?'':changeButton(v.pinned?'unpin':'pin',v.id))+changeButton(v.hidden?'restore':'hide',v.id)}else if(adminTab==='users'){title=v.nickname+' · '+v.id;content=v.admin?'站长':(v.disabled?'已停用':'正常')+' · '+v.total+' 篇作品';buttons=v.admin?'':changeButton(v.disabled?'enable':'suspend',v.id)}else if(adminTab==='comments'){title='《'+v.title+'》'+(v.hidden?' · 已隐藏':'');content=v.body;buttons=changeButton(v.hidden?'show':'silence',v.id)}else if(adminTab==='reports'){title=(v.done?'已处理 · ':'待处理 · ')+(v.kind==='story'?'作品':'评论')+'举报';content=v.reason+'\n'+v.quote;buttons=button('locate','查看内容','','soft',`data-id="${esc(v.target)}" data-kind="${v.kind}"`)+(v.done?'':changeButton('resolve',v.id))}else{title=(adminLabels[v.action]||v.action)+' · '+v.target;content=v.note}
 return `<div class="adminrow"><div>${adminTab==='users'?`<div class="admin-identity">${avatar(v)}<strong>${esc(title)}</strong></div>`:`<strong>${esc(title)}</strong>`}<p>${esc(content)}</p><small>${esc(v.nickname)} · ${date(when)} ${esc(adminTab==='reports'||adminTab==='audit'?'':v.reason||v.note)}</small></div><div class="inline">${buttons}</div></div>`}
-async function admin(seq){if(!user?.admin){main.innerHTML=empty('需要管理员权限','',button('me','返回我的','','soft'));return}const totals=await api('admin/totals');if(seq!==version)return;main.innerHTML=`<div class="admin"><div class="row"><h1>管理后台</h1>${button('me','返回我的','ArrowLeft','text')}</div><div class="metrics">${[['reports','待处理举报'],['stories','作品'],['comments','评论'],['users','用户']].map(([k,n])=>`<button data-do="adminTab" data-value="${k}">${n}<b>${totals[k]}</b></button>`).join('')}</div><div class="sheet"><div class="row adminbar">${tabs([['reports','举报'],['stories','作品'],['comments','评论'],['users','用户'],['audit','操作记录']],adminTab,'adminTab')}<form id="adminsearch"><input name="q" type="search" aria-label="后台搜索" placeholder="搜索" maxlength="70" value="${esc(adminSearch)}"><button aria-label="搜索">${icon('Search')}</button></form></div><div id="rows"></div><div id="adminpages"></div></div></div>`;await adminRows()}
+
+let runningArchive = null,
+  lastArchive = null;
+function archiveControls() {
+  return `<div class="admin-export">
+    <div class="export-intro"><span class="export-mark">${icon('Files', 21)}</span><div><strong>全站离线阅读</strong><small>公开作品、章节目录、评论和图片 · HTML 压缩包</small></div></div>
+    ${button('download-pages', '下载页面', 'Download', 'primary', 'aria-describedby="export-note"')}
+    <div id="export-note" role="status" aria-live="polite" hidden></div>
+  </div>`;
+}
+function releaseArchive() {
+  if (runningArchive) {
+    runningArchive.abort();
+    runningArchive = null;
+  }
+  if (lastArchive) {
+    URL.revokeObjectURL(lastArchive.zip);
+    URL.revokeObjectURL(lastArchive.book);
+    lastArchive = null;
+  }
+}
+function renderArchive() {
+  const status = $('#export-note'),
+    control = $('[data-do=download-pages]');
+  if (!status || !control) return;
+  control.disabled = !!runningArchive;
+  control.innerHTML = icon('Download') + (runningArchive ? '正在打包…' : '下载页面');
+  status.hidden = !runningArchive && !lastArchive;
+  if (runningArchive) {
+    status.innerHTML = `<div class="row"><span class="export-state">正在准备…</span>${button('stop-download', '取消', '', 'text')}</div><progress max="100" value="0" aria-label="导出进度"></progress>`;
+  } else if (lastArchive) {
+    const { pages, totals, zip, book, stamp, skipped } = lastArchive;
+    status.innerHTML = `<div class="export-done">${icon('CircleCheck', 16)}已生成 ${pages} 个 HTML 页面，含 ${totals.articles} 篇正文、${totals.books} 部连载和 ${totals.comments} 条评论。</div>
+      <div>解压后打开 <b>index.html</b>。${skipped ? '有 ' + skipped + ' 张图片暂时无法下载，已用默认样式代替。' : ''}</div>
+      <div class="export-links"><a href="${zip}" download="67书院-全站页面-${stamp}.zip">${icon('Download', 15)}重新下载 ZIP</a><a href="${book}" download="67书院-合订本-${stamp}.html">${icon('FileText', 15)}单独下载合订本 HTML</a></div>`;
+  } else status.textContent = '';
+}
+async function exportPages() {
+  if (!user?.admin || runningArchive) return;
+  releaseArchive();
+  const operation = new AbortController();
+  runningArchive = operation;
+  renderArchive();
+  function report(label, percent) {
+    if (runningArchive !== operation) return;
+    const text = $('#export-note .export-state'),
+      bar = $('#export-note progress');
+    if (text) text.textContent = label;
+    if (bar) bar.value = percent;
+  }
+  try {
+    const { createArchive } = await import('./archive.js?v=67-6');
+    const result = await createArchive({ api, signal: operation.signal, report });
+    if (operation.signal.aborted || !user?.admin || route !== 'admin' || runningArchive !== operation)
+      return;
+    const { zip, book, ...summary } = result;
+    lastArchive = { ...summary, zip: URL.createObjectURL(zip), book: URL.createObjectURL(book) };
+    runningArchive = null;
+    renderArchive();
+    $('#export-note a[download]')?.click();
+  } catch (e) {
+    if (runningArchive !== operation) return;
+    runningArchive = null;
+    renderArchive();
+    const status = $('#export-note');
+    if (!status) return;
+    status.hidden = false;
+    status.textContent = operation.signal.aborted
+      ? '已取消下载。'
+      : e.connection || e.name === 'TypeError'
+        ? '下载未完成，请检查网络后重试。'
+        : e.message || '下载失败，请重试。';
+  } finally {
+    if (runningArchive === operation) {
+      runningArchive = null;
+      renderArchive();
+    }
+  }
+}
+async function admin(seq){if(!user?.admin){main.innerHTML=empty('需要管理员权限','',button('me','返回我的','','soft'));return}const totals=await api('admin/totals');if(seq!==version)return;main.innerHTML=`<div class="admin"><div class="row"><h1>管理后台</h1>${button('me','返回我的','ArrowLeft','text')}</div>${archiveControls()}<div class="metrics">${[['reports','待处理举报'],['stories','作品'],['comments','评论'],['users','用户']].map(([k,n])=>`<button data-do="adminTab" data-value="${k}">${n}<b>${totals[k]}</b></button>`).join('')}</div><div class="sheet"><div class="row adminbar">${tabs([['reports','举报'],['stories','作品'],['comments','评论'],['users','用户'],['audit','操作记录']],adminTab,'adminTab')}<form id="adminsearch"><input name="q" type="search" aria-label="后台搜索" placeholder="搜索" maxlength="70" value="${esc(adminSearch)}"><button aria-label="搜索">${icon('Search')}</button></form></div><div id="rows"></div><div id="adminpages"></div></div></div>`;renderArchive();await adminRows()}
 async function adminRows(){const a=++activity;const d=await api('admin/'+adminTab+'?'+new URLSearchParams({q:adminSearch,page:step}));if(a!==activity||!$('#rows'))return;if(!d.items.length&&step){step--;return adminRows()}$('#rows').innerHTML=d.items.map(admRow).join('')||empty('暂无记录');$('#adminpages').innerHTML=(step?button('prev','上一页','ChevronLeft','soft'):'')+(d.more?button('next','下一页','ChevronRight','soft'):'')}
-let previous='';async function paint(){const seq=++version;activity++;main.classList.remove('no-stories');modal.close();const h=location.hash.slice(2).split('/');previous=route;route=h[0]||'';param=h[1]||'';if(route!==''){keyword='';category=''}current=null;header();document.title='67书院 · 汪嘉昱 & 任奕行';window.scrollTo(0,0);main.innerHTML='<div class="wait">轻轻翻页…</div>';try{if(route==='story')await read(seq);else if(route==='write')await write(seq);else if(route==='series')await serial.directory(param,seq);else if(['me','shelf'].includes(route))await account();else if(route==='admin')await admin(seq);else await home()}catch(e){if(seq===version)main.innerHTML=empty(e.message,'',button('home','回首页','','soft')+button('retry','重试','','soft'))}}
+let previous='';async function paint(){const seq=++version;activity++;main.classList.remove('no-stories');modal.close();const h=location.hash.slice(2).split('/');previous=route;route=h[0]||'';if(route!=='admin')releaseArchive();param=h[1]||'';if(route!==''){keyword='';category=''}current=null;header();document.title='67书院 · 汪嘉昱 & 任奕行';window.scrollTo(0,0);main.innerHTML='<div class="wait">轻轻翻页…</div>';try{if(route==='story')await read(seq);else if(route==='write')await write(seq);else if(route==='series')await serial.directory(param,seq);else if(['me','shelf'].includes(route))await account();else if(route==='admin')await admin(seq);else await home()}catch(e){if(seq===version)main.innerHTML=empty(e.message,'',button('home','回首页','','soft')+button('retry','重试','','soft'))}}
 async function interact(el){let {do:act,kind,id,value,action}=el.dataset;switch(act){
  case 'home':keyword=category='';go('');break;case 'back':if(route==='story'&&current?.seriesId)go('series/'+current.seriesId);else if(previous==='shelf'||previous==='me')history.back();else go('');break;
  case 'admin':case 'me':case 'shelf':go(act);break;case 'retry':await paint();break;
@@ -168,13 +247,15 @@ async function interact(el){let {do:act,kind,id,value,action}=el.dataset;switch(
  case 'deletecomment':ask('删除评论','删除后评论将不再显示。',async()=>{await api('uncomment',{id});$('#ncomments').textContent=+$('#ncomments').textContent-1;await comments()},'删除');break;
  case 'remove':ask('删除作品','作品将从书院和个人列表中移除。',async()=>{await api('remove',{id});store.set('draft-'+user.id+'-'+id,null);await load()},'删除');break;
  case 'report':gate(()=>ask('举报'+(kind==='story'?'作品':'评论'),'举报仅向站长展示。',async reason=>{await api('report',{kind,id,reason});notify('已提交，等待站长处理')},'提交举报',true));break;
+ case 'download-pages':await exportPages();break;
+ case 'stop-download':runningArchive?.abort();break;
  case 'adminTab':adminTab=value;adminSearch='';step=0;await paint();break;
  case 'locate':adminTab=kind==='story'?'stories':'comments';adminSearch=id;step=0;await paint();break;
  case 'inspect':{let s=(await api('admin/detail?id='+id)).item;show(s.title,`<div class="prose">${textBody(s.body)}</div>`,'wide');break}
  case 'prev':case 'next':step+=act==='next'?1:-1;await adminRows();break;
  case 'change':ask(adminLabels[action],action==='suspend'?'对方会立即退出，恢复账号前无法再次登录。':'此操作将写入管理记录。',async note=>{await api('admin/change',{id,action,note:note||''});notify('已'+adminLabels[action]);if(action==='hide'&&route==='story')go('');else await paint()},'确认',['hide','silence','suspend'].includes(action));break;
  case 'searchpop':show('搜索作品','<form id="mobileSearch"><input maxlength="70" name="q" placeholder="输入标题、摘要或作者"><button class="primary full">搜索</button></form>');break;
- case 'about':show('关于67书院','<div class="about"><p>这里收藏以汪嘉昱、任奕行为主角的虚构故事。欢迎原创，所有故事仅作文学创作，请勿对号入座。</p><p>请勿上传他人隐私、冒充他人、抄袭、骚扰或发布露骨内容。发现不合适的作品或评论，可在阅读页举报。站长可下架、恢复内容或停用账号。</p><p>作品与评论会公开显示昵称。账号与旧博客分开，请记住昵称、六位 ID 和密码。草稿只向本人展示，本机暂存保存在当前浏览器。</p><p>连载会把公开章节合并为一本书，按章号阅读。热度按每个赞 2 分、每条公开评论 3 分计算，同分时新作在前。置顶作品优先。</p></div>');break;
+ case 'about':show('关于67书院','<div class="about">'+community.map(p=>'<p>'+esc(p)+'</p>').join('')+'</div>');break;
  }}
 async function submit(f){const d=Object.fromEntries(new FormData(f));switch(f.id){case 'search':case 'mobileSearch':keyword=d.q.trim();category='';modal.close();go('');break;case 'adminsearch':adminSearch=d.q.trim();step=0;await adminRows();break;
  case 'login':case 'register':{let fresh=f.id==='register';if(fresh&&d.password!==d.confirm)throw Error('两次密码不一致');

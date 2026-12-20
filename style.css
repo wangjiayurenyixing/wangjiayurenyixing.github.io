@@ -1303,3 +1303,109 @@ main, .bar, .inline, .row, .user .inline>div, .panel>div,.writer,.writer .sheet,
 .reader .chapter-label {
   margin-bottom: 1rem;
 }
+
+/* On-demand HTML archive. */
+.admin-export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--paper);
+  padding: 1.08rem 1.35rem;
+  margin-top: 1.35rem;
+}
+.export-intro {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex: 1 1 17rem;
+  min-width: 0;
+}
+.export-intro strong {
+  font-size: 1rem;
+  display: block;
+  letter-spacing: 0.02em;
+}
+.export-intro small {
+  display: block;
+  line-height: 1.55;
+  margin-top: 0.12rem;
+  overflow-wrap: anywhere;
+}
+.export-mark {
+  display: grid;
+  place-items: center;
+  width: 2.7rem;
+  height: 2.7rem;
+  border-radius: 0.8rem;
+  background: var(--tint);
+  color: var(--sea);
+  flex: none;
+}
+.admin-export .primary {
+  min-width: 8.5rem;
+}
+.admin-export + .metrics {
+  margin-top: 1.15rem;
+}
+#export-note {
+  flex-basis: 100%;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 0.85rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+#export-note progress {
+  display: block;
+  width: 100%;
+  height: 7px;
+  accent-color: var(--sea);
+  margin: 0.52rem 0 0.1rem;
+}
+.export-links,
+.export-links a,
+.export-done {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--sea);
+  font-weight: 600;
+}
+.export-links {
+  gap: 0.45rem 1.3rem;
+  flex-wrap: wrap;
+  margin-top: 0.48rem;
+}
+.export-links a {
+  min-height: 2rem;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 620px) {
+  .admin-export {
+    padding: 1rem;
+    margin-top: 1rem;
+  }
+  .admin-export .primary {
+    width: 100%;
+  }
+  .export-mark {
+    width: 2.45rem;
+    height: 2.45rem;
+  }
+  .export-intro {
+    gap: 0.7rem;
+  }
+  .export-links {
+    gap: 0 1.2rem;
+  }
+  .export-links a {
+    min-height: 40px;
+  }
+}
