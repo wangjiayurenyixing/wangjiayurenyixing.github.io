@@ -17,7 +17,13 @@ const textBody=t=>t.split(/\n+/).filter(x=>x.trim()).map(x=>`<p>${esc(x)}</p>`).
 const store={get(k){try{return localStorage.getItem('cx-'+k)||''}catch{return ''}},set(k,v){try{if(v===null)localStorage.removeItem('cx-'+k);else localStorage.setItem('cx-'+k,v);return true}catch{return false}}};
 let refreshService, writing=0, painting=0, revision=0, searching=0;
 let user=null,token=store.get('session'),route='',param='',version=0,activity=0,toastTimer,afterLogin=null,scope='all',sort=store.get('sort')||'new',category='',keyword='',page=0,current=null,reply=null,edited=null,adminTab='reports',adminSearch='',step=0,night=store.get('dark')==='1',font=Math.min(28,Math.max(15,+store.get('font')||19));
-document.documentElement.classList.toggle('night',night);
+function applyTheme(){
+ const root=document.documentElement;
+ root.classList.toggle('night',night);
+ const theme=document.querySelector('meta[name="theme-color"]');
+ if(theme)theme.content=getComputedStyle(root).getPropertyValue('--bg').trim();
+}
+applyTheme();
 function notify(text){let box=$('#toast');box.textContent=text;box.classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>box.classList.remove('on'),3200)}
 function show(title,body,wide=''){modal.className=wide;modal.innerHTML=`<div class="row dialogtitle"><h2 id="modal-title">${esc(title)}</h2>${small('close','关闭','X')}</div>${body}<p id="problem" role="alert"></p>`;if(!modal.open)modal.showModal();modal.scrollTop=0;
  const first=modal.querySelector('input:not([type=hidden]),textarea');
@@ -277,7 +283,7 @@ async function interact(el){let {do:act,kind,id,value,action}=el.dataset;switch(
  case 'reply':gate(async()=>{if(!$('#replyto'))await paint();if(!$('#replyto'))return;reply=id;$('#replyto').innerHTML=button('cancelreply','回复 '+esc(el.dataset.name),'X','text');$('#comment textarea').focus()});break;
  case 'cancelreply':reply=null;$('#replyto').innerHTML='';break;case 'morecomments':await comments(false);break;
  case 'copy':try{await navigator.clipboard.writeText(location.href);notify('链接已复制')}catch{show('分享链接',`<input readonly value="${esc(location.href)}">`);modal.querySelector('input').select()}break;
- case 'dark':night=!night;store.set('dark',night?'1':'0');document.documentElement.classList.toggle('night',night);header();if($('.readtools [data-do=dark]'))$('.readtools [data-do=dark]').innerHTML=icon(night?'Sun':'Moon');break;
+ case 'dark':night=!night;store.set('dark',night?'1':'0');applyTheme();header();if($('.readtools [data-do=dark]'))$('.readtools [data-do=dark]').innerHTML=icon(night?'Sun':'Moon');break;
  case 'smaller':case 'larger':font=Math.min(28,Math.max(15,font+(act==='larger'?1:-1)));store.set('font',font);$('#size').textContent=font;$('.prose').style.fontSize=(font/16)+'rem';break;
  case 'deletecomment':ask('删除评论','删除后评论将不再显示。',async()=>{await api('uncomment',{id});$('#ncomments').textContent=+$('#ncomments').textContent-1;await comments()},'删除');break;
  case 'remove':ask('删除作品','作品将从书院和个人列表中移除。',async()=>{await api('remove',{id});store.set('draft-'+user.id+'-'+id,null);await load()},'删除');break;

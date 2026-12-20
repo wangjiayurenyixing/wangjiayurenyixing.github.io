@@ -14,7 +14,7 @@
 @media (min-width: 1500px) and (min-height: 880px) {
   :root {font-size: clamp(16px, min(1.1vw,1.91vh), 44px)}
   .wrap {width: min(82rem,89%)}
-  .hero {min-height: clamp(18rem,35vh,23rem)}
+  .hero {min-height: clamp(18rem,35vh,23rem);margin-top:min(1.875rem,42px)}
   .tabs button, .sort select, #search input, .primary, .soft {font-size: .97rem}
   .bar {height: 5.25rem}
   .square {height: 2.7rem;width: 2.7rem}
@@ -27,7 +27,8 @@
 :where(svg.ico) {width:var(--size);height:var(--size)}
 html {scroll-padding: .6rem 0; -webkit-text-size-adjust:100%}
 body {padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
-#head {padding-top:env(safe-area-inset-top,0px)}
+/* The browser owns the top edge. Keep the toolbar in normal flow. */
+#head {padding-top:0}
 nav a, button, summary, input, textarea, select {scroll-margin: .5rem}
 main, .bar, .inline, .row, .user .inline>div, .panel>div,.writer,.writer .sheet,.reader,.sheet,.comment,.adminrow>div,.cardbody,.query {min-width:0}
 #search {min-width:0}
@@ -110,14 +111,16 @@ main, .bar, .inline, .row, .user .inline>div, .panel>div,.writer,.writer .sheet,
 }
 @media (max-width: 620px) {
  html {scroll-padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
- .bar {gap:4px}
+ #head {background:var(--bg);border-bottom:0}
+ .bar .logo svg+svg {background:var(--bg)}
+ .bar {height:54px;gap:4px}
  .bar .actions {margin-left:auto;gap:3px}
  .bar nav {margin:0;padding-inline:max(9px,env(safe-area-inset-left,0px)) max(9px,env(safe-area-inset-right,0px));gap:0}
  .bar nav a {font-weight:540}
  .bar .square {width:38px;min-height:40px}
  .bar .write {min-height:38px}
  #heroActions {min-height:39px;gap:10px}
- .hero {margin:17px 0 23px}
+ .hero {margin:8px 0 23px}
  .hero button {min-height:40px}
  .no-stories .hero {margin-bottom:16px}
  .tools, .no-stories .tools {margin:16px 0 10px}
@@ -250,13 +253,13 @@ main, .bar, .inline, .row, .user .inline>div, .panel>div,.writer,.writer .sheet,
 }
 @media (pointer:coarse) {
  button, summary, .stats a,.editbar a {min-height:40px}
- .pic .bookmark {width:39px;height:39px}
+ .pic .bookmark {width:max(40px,2rem);height:max(40px,2rem)}
  .stats {gap:10px}
  .stats a,.stats button {min-width:35px}
  .byline{margin-top:12px}
  .tabs button {min-height:41px}
  .comment .inline {gap:17px}
- .dialogtitle .square {width:42px;height:42px}
+ .dialogtitle .square {width:max(42px,2.625rem);height:max(42px,2.625rem)}
  .full {min-height:45px}
 }
 /* Account portraits use a stable square while the versioned thumbnail loads. */
