@@ -1,9 +1,11 @@
+import {createCounter,createTrafficView} from './traffic.js?v=67-9';
+import {detectClient,updates} from './updates.js?v=67-9';
 import {installExports} from './exports-native.js?v=67-7';
 import {observeLibrary} from './live.js?v=67-7';
 import {createSerialUI} from './series.js?v=67-7';
 import {icons} from './icons.js?v=67-6';
 import {avatar,chooseAvatar,refreshPortraits} from './portrait.js?v=67-7';
-import {categories,covers,community} from './shared.js?v=67-7';
+import {categories,covers,community} from './shared.js?v=67-9';
 import {requestJson,readyRoute,directEntry,liveAddresses} from './config.js?v=67-7';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],main=$('#main'),head=$('#head'),modal=$('#modal');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -50,11 +52,11 @@ async function api(path,body,signal){
  if(!r.ok){if(r.status===401){if(route==='write')cacheDraft();signOut();header();if(route==='admin'||route==='me'||route==='shelf')void paint()}throw Object.assign(Error(d.error||'请求失败，请稍后重试'),{status:r.status})}
  return d;
 }
-function signOut(){releaseArchive();user=null;token='';store.set('session',null)}function accept(v){user=v.user;token=v.token;store.set('session',token);header()}
+function signOut(){trafficPanel.stop();counter.reset();releaseArchive();user=null;token='';store.set('session',null)}function accept(v){user=v.user;token=v.token;store.set('session',token);header()}
 function header(){head.innerHTML=`<div class="wrap bar"><a href="#/" data-do="home" class="logo"><span>${icon('BookOpen',30)}${icon('Waves',29)}</span>67书院</a><nav aria-label="主导航">${[['','首页','Compass'],['shelf','书架','BookMarked'],['me','我的','UserRound']].map(([r,t,i])=>`<a class="${route===r?'active':''}" ${route===r?'aria-current="page"':''} href="#/${r}" data-do="${r||'home'}">${r==='me'&&user?.avatar?avatar(user):icon(i,17)}${t}</a>`).join('')}${user?.admin?`<a href="#/admin" class="${route==='admin'?'active':''}">${icon('ShieldCheck',17)}管理</a>`:''}</nav><div class="actions"><form id="search" role="search"><button aria-label="搜索作品">${icon('Search',17)}</button><input type="search" name="q" aria-label="搜索作品或作者" maxlength="70" placeholder="搜索作品或作者" value="${esc(keyword)}"></form>${small('searchpop','搜索','Search','mob')}${small('dark',night?'切换浅色':'切换深色',night?'Sun':'Moon','mode')}${button('write','<span>写小说</span>','PenLine','primary write','aria-label="写小说"')}</div></div>`}
 function go(where){let hash='#/'+where;if(location.hash===hash)paint();else location.hash=hash}
 function gate(fn){if(user)return fn();afterLogin=fn;auth('login')}
-function auth(kind='login'){readyRoute().catch(()=>{});let fresh=kind==='register';show(fresh?'注册 67书院 账号':'登录 67书院',`<p class="muted">${fresh?'昵称支持中文、英文或混合输入，注册后自动分配六位数字 ID。':'使用 67书院 账号继续写作、评论和收藏。'}</p><form id="${kind}">${field(fresh?'昵称':'昵称或六位 ID','name','text',fresh?'希望大家怎么称呼你？':'输入昵称或 ID','maxlength="24" autocomplete="username" autocapitalize="none" spellcheck="false"')}${field('密码','password','password','至少 8 个字符',`minlength="8" maxlength="128" autocomplete="${fresh?'new':'current'}-password"`)}${fresh?field('确认密码','confirm','password','再输入一次密码','autocomplete="new-password" maxlength="128" minlength="8"')+'<small>注册即同意遵守社区约定，禁止侵犯他人权益。</small>':''}<button class="primary full">${fresh?'注册并登录':'登录'}</button></form><p class="swap">${fresh?'有账号了？':'第一次来？'}${button(fresh?'login':'register',fresh?'去登录':'注册账号','','link')}</p>`)}
+function auth(kind='login'){readyRoute().catch(()=>{});let fresh=kind==='register';show(fresh?'注册 67书院 账号':'登录 67书院',`<p class="muted">${fresh?'昵称支持中文、英文或混合输入，注册后自动分配六位数字 ID。':'使用 67书院 账号继续写作、评论和收藏。'}</p><small>登录后，站长可查看近 30 天的到访时间和平台，访客仅计次数。</small><form id="${kind}">${field(fresh?'昵称':'昵称或六位 ID','name','text',fresh?'希望大家怎么称呼你？':'输入昵称或 ID','maxlength="24" autocomplete="username" autocapitalize="none" spellcheck="false"')}${field('密码','password','password','至少 8 个字符',`minlength="8" maxlength="128" autocomplete="${fresh?'new':'current'}-password"`)}${fresh?field('确认密码','confirm','password','再输入一次密码','autocomplete="new-password" maxlength="128" minlength="8"')+'<small>注册即同意遵守社区约定，禁止侵犯他人权益。</small>':''}<button class="primary full">${fresh?'注册并登录':'登录'}</button></form><p class="swap">${fresh?'有账号了？':'第一次来？'}${button(fresh?'login':'register',fresh?'去登录':'注册账号','','link')}</p>`)}
 function ask(title,desc,action,label='确定',reason=false){pending=action;show(title,`<p class="muted">${esc(desc)}</p><form id="ask">${reason?'<label class="field">原因<textarea name="reason" required maxlength="180" rows="3" placeholder="请简要说明原因"></textarea></label>':''}<div class="end">${button('close','取消','','soft')}<button class="primary">${label}</button></div></form>`)}
 let pending=null;
 const serial=createSerialUI({api,user:()=>user,pageVersion:()=>version,esc,date,avatar,icon,button,show,ask,notify,store,go,refresh:paint,covers,categories});
@@ -243,13 +245,13 @@ async function exportPages() {
     }
   }
 }
-async function admin(seq){if(!user?.admin){main.innerHTML=empty('需要管理员权限','',button('me','返回我的','','soft'));return}const totals=await api('admin/totals');if(seq!==version)return;main.innerHTML=`<div class="admin"><div class="row"><h1>管理后台</h1>${button('me','返回我的','ArrowLeft','text')}</div>${archiveControls()}<div class="metrics">${[['reports','待处理举报'],['stories','作品'],['comments','评论'],['users','用户']].map(([k,n])=>`<button data-do="adminTab" data-value="${k}">${n}<b>${totals[k]}</b></button>`).join('')}</div><div class="sheet"><div class="row adminbar">${tabs([['reports','举报'],['stories','作品'],['comments','评论'],['users','用户'],['audit','操作记录']],adminTab,'adminTab')}<form id="adminsearch"><input name="q" type="search" aria-label="后台搜索" placeholder="搜索" maxlength="70" value="${esc(adminSearch)}"><button aria-label="搜索">${icon('Search')}</button></form></div><div id="rows"></div><div id="adminpages"></div></div></div>`;renderArchive();await adminRows()}
+async function admin(seq){if(!user?.admin){main.innerHTML=empty('需要管理员权限','',button('me','返回我的','','soft'));return}const totals=await api('admin/totals');if(seq!==version)return;main.innerHTML=`<div class="admin"><div class="row"><h1>管理后台</h1>${button('me','返回我的','ArrowLeft','text')}</div><a class="traffic-entry" href="#/admin/traffic">${icon('CalendarDays',21)}访问统计<small>文章总字数、每日访问和软件打开次数</small>${icon('ChevronRight',17)}</a>${archiveControls()}<div class="metrics">${[['reports','待处理举报'],['stories','作品'],['comments','评论'],['users','用户']].map(([k,n])=>`<button data-do="adminTab" data-value="${k}">${n}<b>${totals[k]}</b></button>`).join('')}</div><div class="sheet"><div class="row adminbar">${tabs([['reports','举报'],['stories','作品'],['comments','评论'],['users','用户'],['audit','操作记录']],adminTab,'adminTab')}<form id="adminsearch"><input name="q" type="search" aria-label="后台搜索" placeholder="搜索" maxlength="70" value="${esc(adminSearch)}"><button aria-label="搜索">${icon('Search')}</button></form></div><div id="rows"></div><div id="adminpages"></div></div></div>`;renderArchive();await adminRows()}
 async function adminRows(){const a=++activity;const d=await api('admin/'+adminTab+'?'+new URLSearchParams({q:adminSearch,page:step}));if(a!==activity||!$('#rows'))return;if(!d.items.length&&step){step--;return adminRows()}$('#rows').innerHTML=d.items.map(admRow).join('')||empty('暂无记录');$('#adminpages').innerHTML=(step?button('prev','上一页','ChevronLeft','soft'):'')+(d.more?button('next','下一页','ChevronRight','soft'):'')}
 let previous='';async function paint(){
  painting++;
  try {return await paintRoute()} finally {painting--}
 }
-async function paintRoute(){const seq=++version;activity++;main.classList.remove('no-stories');modal.close();const h=location.hash.slice(2).split('/');previous=route;route=h[0]||'';if(route!=='admin')releaseArchive();param=h[1]||'';if(route!==''){keyword='';category=''}current=null;header();document.title='67书院 · 汪嘉昱 & 任奕行';window.scrollTo(0,0);main.innerHTML='<div class="wait">轻轻翻页…</div>';try{if(route==='story')await read(seq);else if(route==='write')await write(seq);else if(route==='series')await serial.directory(param,seq);else if(['me','shelf'].includes(route))await account();else if(route==='admin')await admin(seq);else await home()}catch(e){if(seq===version)main.innerHTML=empty(e.message,'',button('home','回首页','','soft')+button('retry','重试','','soft'))}}
+async function paintRoute(){trafficPanel.stop();const seq=++version;activity++;main.classList.remove('no-stories');modal.close();const h=location.hash.slice(2).split('/');previous=route;route=h[0]||'';if(route!=='admin')releaseArchive();param=h[1]||'';if(route!==''){keyword='';category=''}current=null;header();document.title='67书院 · 汪嘉昱 & 任奕行';window.scrollTo(0,0);main.innerHTML='<div class="wait">轻轻翻页…</div>';try{if(route==='story')await read(seq);else if(route==='write')await write(seq);else if(route==='series')await serial.directory(param,seq);else if(['me','shelf'].includes(route))await account();else if(route==='admin'&&param==='traffic'&&user?.admin)await trafficPanel.start();else if(route==='admin')await admin(seq);else await home()}catch(e){if(seq===version)main.innerHTML=empty(e.message,'',button('home','回首页','','soft')+button('retry','重试','','soft'))}}
 async function interact(el){let {do:act,kind,id,value,action}=el.dataset;switch(act){
  case 'home':keyword=category='';go('');break;case 'back':if(route==='story'&&current?.seriesId)go('series/'+current.seriesId);else if(previous==='shelf'||previous==='me')history.back();else go('');break;
  case 'admin':case 'me':case 'shelf':go(act);break;case 'retry':await paint();break;
@@ -296,6 +298,7 @@ async function interact(el){let {do:act,kind,id,value,action}=el.dataset;switch(
  case 'prev':case 'next':step+=act==='next'?1:-1;await adminRows();break;
  case 'change':ask(adminLabels[action],action==='suspend'?'对方会立即退出，恢复账号前无法再次登录。':'此操作将写入管理记录。',async note=>{await api('admin/change',{id,action,note:note||''});notify('已'+adminLabels[action]);if(action==='hide'&&route==='story')go('');else await paint()},'确认',['hide','silence','suspend'].includes(action));break;
  case 'searchpop':show('搜索作品','<form id="mobileSearch"><input maxlength="70" name="q" placeholder="输入标题、摘要或作者"><button class="primary full">搜索</button></form>');break;
+ case 'updates':await updater.check(true);break;
  case 'about':show('关于67书院','<div class="about">'+community.map(p=>'<p>'+esc(p)+'</p>').join('')+'</div>');break;
  }}
 async function submit(f){const d=Object.fromEntries(new FormData(f));switch(f.id){case 'search':case 'mobileSearch':keyword=d.q.trim();category='';modal.close();go('');break;case 'adminsearch':adminSearch=d.q.trim();step=0;await adminRows();break;
@@ -307,7 +310,7 @@ async function submit(f){const d=Object.fromEntries(new FormData(f));switch(f.id
  let v;
  try{v=await api(f.id,fresh?{nickname:d.name,password:d.password}:d)}
  finally{submitButton.textContent=label;submitButton.disabled=false}
- accept(v);if(fresh){show('注册成功',`<p>你好，${esc(user.nickname)}。你的六位登录 ID 是</p><div class="newid">${user.id}</div><p class="muted">记下这个号码，也可以直接使用昵称登录。</p>${button('continue','进入书院','','primary full')}`)}else{modal.close();const fn=afterLogin;afterLogin=null;if(fn)await fn();else await paint();notify('登录成功')}break}
+ accept(v);void counter.record();if(fresh){show('注册成功',`<p>你好，${esc(user.nickname)}。你的六位登录 ID 是</p><div class="newid">${user.id}</div><p class="muted">记下这个号码，也可以直接使用昵称登录。</p>${button('continue','进入书院','','primary full')}`)}else{modal.close();const fn=afterLogin;afterLogin=null;if(fn)await fn();else await paint();notify('登录成功')}break}
  case 'profile':user=(await api('profile',d)).user;modal.close();await paint();notify('昵称已更新');break;
  case 'password':if(d.next!==d.confirm)throw Error('两次密码不一致');accept(await api('password',{old:d.old,next:d.next}));modal.close();notify('密码已修改');break;
  case 'ask':{const act=pending;await act(d.reason);modal.close();break}
@@ -358,7 +361,12 @@ window.addEventListener('storage',e=>{
  }
  if(e.key==='cx-session'&&(e.newValue||'')!==token)location.reload()});
 window.addEventListener('hashchange',paint);
-async function boot(){header();if(token){try{const d=await api('me');if(d.user)user=d.user;else signOut()}catch(e){error(e)}}await paint()}
+async function boot(){header();if(token){try{const d=await api('me');if(d.user)user=d.user;else signOut()}catch(e){error(e)}}
+ const counted=counter.record();
+ // Limit delays when an owner opens a direct link to their own dashboard.
+ if(user?.admin&&location.hash==='#/admin/traffic')await Promise.race([counted,new Promise(done=>setTimeout(done,1000))]);
+ await paint();void updater.check();
+}
 
 // Preserve search filters, the number of open pages, the scroll position and all
 // in-progress forms. Never navigate away from an editor in response to a push.
@@ -399,6 +407,7 @@ async function refreshVisible() {
       if(route==='me'||route==='admin'){await paint();return}
     }
   }
+  if(route==='admin'&&param==='traffic')return trafficPanel.refresh();
   if(route==='write')return;
   if(route==='story' && current){
     try {
@@ -445,6 +454,11 @@ async function refreshVisible() {
 if('serviceWorker' in navigator && location.protocol==='https:'){
   navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});
 }
+const standalone = window.navigator.standalone===true || matchMedia('(display-mode: standalone)').matches;
+const counter=createCounter({request:requestJson,token:()=>token,standalone});
+const trafficPanel=createTrafficView({api,esc,icon,go,main,allowed:()=>!!user?.admin&&route==='admin'&&param==='traffic'});
+const updater=updates({client:detectClient(navigator.userAgent,standalone),modal,show,esc,notify});
+if(updater.control)document.querySelector('footer').insertAdjacentHTML('beforeend',updater.control);
 installExports(()=>lastArchive,notify);
 refreshService=observeLibrary({addresses:liveAddresses,refresh:refreshVisible,busy:liveBusy});
 boot();
