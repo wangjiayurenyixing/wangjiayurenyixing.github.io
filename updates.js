@@ -14,7 +14,7 @@ export function detectClient(ua, standalone) {
   return tag
     ? { platform: tag[1], version: tag[2] }
     : standalone
-      ? { platform: 'WebApp', version: '1.1.0' }
+      ? { platform: 'WebApp', version: '1.2.0' }
       : null;
 }
 export function releaseFor(manifest, client) {

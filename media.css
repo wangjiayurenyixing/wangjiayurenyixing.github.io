@@ -1,0 +1,33 @@
+/* Article media: keep the picker beside the writing area on small screens. */
+.insert-media {margin:1rem 0 .3rem;padding:.8rem;border:1px solid var(--line);border-radius:.9rem;background:var(--bg);min-width:0}
+.insert-media.dragging {border-color:var(--sea);background:var(--tint);outline:2px dashed var(--sea);outline-offset:2px}
+.media-actions,.media-entry {display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.media-actions button {background:var(--tint);color:var(--sea);min-height:42px;padding:0 1rem}
+.media-actions small {margin-left:auto}
+.media-files:not(:empty) {display:grid;gap:.6rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));margin-top:.9rem}
+.media-entry {border:1px solid var(--line);background:var(--paper);border-radius:.8rem;padding:.45rem .65rem;min-width:0}
+.media-entry[data-status=error] {border-color:var(--red)}
+.media-entry button {font-size:.82rem;min-height:36px;gap:.18rem}
+.file-thumb {display:grid;place-items:center;background:var(--tint);color:var(--sea);border-radius:.55rem;width:3.2rem;height:3.2rem;overflow:hidden;flex:none}
+.file-thumb img,.file-thumb video {width:100%;height:100%;object-fit:cover;min-height:0;min-width:0;pointer-events:none}
+.file-copy {flex:1;min-width:3.2rem;overflow-wrap:anywhere;line-height:1.5;font-size:.85rem}
+.file-copy progress,.file-copy small,.media-hint,.media-summary:not(:empty) {display:block}
+.file-copy progress {width:100%;height:.4rem;accent-color:var(--sea)}
+.media-hint,.media-summary {margin-top:.5rem;font-size:.78rem;line-height:1.55}
+.media-summary {color:var(--sea)}
+.story-figure {margin:1em 0;max-width:100%;display:grid;justify-items:center;gap:.5em;min-width:0;grid-template-columns:minmax(0,1fr)}
+.story-figure img,.story-figure video {display:block;max-width:100%;max-height:75vh;object-fit:contain;min-width:0;border-radius:.65rem}
+.story-figure video {width:100%;background:#101918}
+.media-alt,.file-placeholder {font: .9rem/1.65 system-ui,sans-serif;color:var(--sea)}
+.media-alt {text-decoration:underline}
+@media (pointer:coarse) {.media-desktop {display:none}}
+@media(max-width:620px){
+  .media-actions button {flex:1;padding-inline:.7rem}
+  .media-actions small {flex:1 0 100%;font-size:12px}
+  .insert-media {padding:.7rem}
+  .media-entry {gap:.4rem;padding:.35rem .5rem}
+  .media-entry button {font-size:12px}
+  .media-entry .file-thumb {height:42px;width:42px}
+  .media-hint,.media-summary {font-size:12px}
+}
+@media(max-width:360px){.media-entry button .ico{display:none}.media-entry .file-thumb{width:34px;height:34px}.media-entry{gap:.3rem}}

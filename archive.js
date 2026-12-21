@@ -1,5 +1,5 @@
 import { Zip, ZipDeflate, ZipPassThrough } from './archive-zip.js';
-import { buildCatalogue, archivePages, archiveStamp } from './archive-pages.js?v=67-6';
+import { buildCatalogue, archivePages, archiveStamp } from './archive-pages.js?v=67-10';
 import { readyRoute } from './config.js?v=67-7';
 
 const pause = () => new Promise((done) => setTimeout(done, 0));
@@ -26,11 +26,11 @@ async function fetchParts(kind, total, api, signal, progress) {
 }
 
 async function loadImage(asset, signal) {
-  const url = asset.mime === 'image/jpeg' ? (await readyRoute()) + '/api/' + asset.source : asset.source;
+  const url = asset.articleFile || asset.mime === 'image/jpeg' ? (await readyRoute()) + '/api/' + asset.source : asset.source;
   const controller = new AbortController();
   const stop = () => controller.abort();
   signal.addEventListener('abort', stop, { once: true });
-  const timeout = setTimeout(stop, 14000);
+  const timeout = setTimeout(stop, asset.articleFile ? 150000 : 14000);
   try {
     const r = await fetch(url, {
       signal: controller.signal,
@@ -44,7 +44,9 @@ async function loadImage(asset, signal) {
     const webp =
       String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
       String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
-    if (asset.mime === 'image/jpeg' ? !jpeg : !webp) throw Error('图片格式不正确');
+    if (asset.articleFile) {
+      if (r.headers.get('content-type')?.split(';')[0]!==asset.mime) throw Error('附件类型有误');
+    } else if (asset.mime === 'image/jpeg' ? !jpeg : !webp) throw Error('图片格式不正确');
     asset.bytes = bytes;
   } finally {
     clearTimeout(timeout);
@@ -93,7 +95,7 @@ export async function createArchive({ api, signal, report }) {
   );
   const data = buildCatalogue({ ...manifest, articles, comments });
   const skipped = await fetchImages(data, signal, (i, n) =>
-    report(`正在保存图片 ${i} / ${n}`, 40 + (25 * i) / n),
+    report(`正在保存媒体 ${i} / ${n}`, 40 + (25 * i) / n),
   );
   check(signal);
   const chunks = [];

@@ -1,6 +1,6 @@
 // Never cache HTML from an API, a session, a manuscript, a user's avatar or a download.
 const cacheName = '67-static-v1';
-const assets = ['/', '/index.html','/manifest.webmanifest','/app.js','/traffic.js','/traffic.css','/updates.js','/exports-native.js','/config.js','/live.js',
+const assets = ['/', '/index.html','/manifest.webmanifest','/app.js','/media.js','/media-format.js','/media.css','/traffic.js','/traffic.css','/updates.js','/exports-native.js','/config.js','/live.js',
   '/portrait.js','/series.js','/shared.js','/style.css','/icons.js','/archive.js','/archive-pages.js','/archive-zip.js'];
 self.addEventListener('install', event=>event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', event=>event.waitUntil((async()=>{

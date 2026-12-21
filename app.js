@@ -1,11 +1,13 @@
+import {attachEditor,mediaTools,renderBody,inspectMedia} from './media.js?v=67-10';
+import {plainText} from './media-format.js?v=67-10';
 import {createCounter,createTrafficView} from './traffic.js?v=67-9';
-import {detectClient,updates} from './updates.js?v=67-9';
+import {detectClient,updates} from './updates.js?v=67-10';
 import {installExports} from './exports-native.js?v=67-7';
 import {observeLibrary} from './live.js?v=67-7';
 import {createSerialUI} from './series.js?v=67-7';
 import {icons} from './icons.js?v=67-6';
 import {avatar,chooseAvatar,refreshPortraits} from './portrait.js?v=67-7';
-import {categories,covers,community} from './shared.js?v=67-9';
+import {categories,covers,community} from './shared.js?v=67-10';
 import {requestJson,readyRoute,directEntry,liveAddresses} from './config.js?v=67-7';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],main=$('#main'),head=$('#head'),modal=$('#modal');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -17,6 +19,7 @@ const date=t=>new Date(t).toLocaleDateString('zh-CN',{year:'numeric',month:'2-di
 
 const textBody=t=>t.split(/\n+/).filter(x=>x.trim()).map(x=>`<p>${esc(x)}</p>`).join('');
 const store={get(k){try{return localStorage.getItem('cx-'+k)||''}catch{return ''}},set(k,v){try{if(v===null)localStorage.removeItem('cx-'+k);else localStorage.setItem('cx-'+k,v);return true}catch{return false}}};
+let mediaEditor=null;
 let refreshService, writing=0, painting=0, revision=0, searching=0;
 let user=null,token=store.get('session'),route='',param='',version=0,activity=0,toastTimer,afterLogin=null,scope='all',sort=store.get('sort')||'new',category='',keyword='',page=0,current=null,reply=null,edited=null,adminTab='reports',adminSearch='',step=0,night=store.get('dark')==='1',font=Math.min(28,Math.max(15,+store.get('font')||19));
 function applyTheme(){
@@ -134,14 +137,14 @@ function renderComments(target,d,fresh){
  if(fresh&&!d.items.length)target.innerHTML='<p class="wait">还没有评论，来聊聊这个故事吧。</p>';
  $('#nextcomments').innerHTML=d.more?button('morecomments','更多评论','','soft'):''
 }
-function renderArticle(s){return `<article class="sheet">${s.seriesId?serial.chapterTag(s):`<span class="pill">${esc(s.category)}</span>`}<h1>${esc(s.title)}</h1><div class="inline meta">${avatar(s)}${esc(s.nickname)}<small>${date(s.published)} · ${s.length} 字</small></div><img class="chapter" src="images/${s.cover}.webp" alt=""><div class="prose" style="font-size:${font/16}rem">${textBody(s.body)}</div>${serial.chapterNav(s)}<div class="interact" data-key="${s.id}">${mark(s,'like',true)}${mark(s,'save',true)}${user?.id===s.uid?button('edit','编辑','Pencil','text'):button('report','举报','Flag','text',`data-id="${s.id}" data-kind="story"`)}${user?.admin?button('change','下架','','danger',`data-id="${s.id}" data-action="hide"`):''}</div></article>`}
+function renderArticle(s){return `<article class="sheet">${s.seriesId?serial.chapterTag(s):`<span class="pill">${esc(s.category)}</span>`}<h1>${esc(s.title)}</h1><div class="inline meta">${avatar(s)}${esc(s.nickname)}<small>${date(s.published)} · ${s.length} 字</small></div><img class="chapter" src="images/${s.cover}.webp" alt=""><div class="prose" style="font-size:${font/16}rem">${renderBody(s,textBody)}</div>${serial.chapterNav(s)}<div class="interact" data-key="${s.id}">${mark(s,'like',true)}${mark(s,'save',true)}${user?.id===s.uid?button('edit','编辑','Pencil','text'):button('report','举报','Flag','text',`data-id="${s.id}" data-kind="story"`)}${user?.admin?button('change','下架','','danger',`data-id="${s.id}" data-action="hide"`):''}</div></article>`}
 async function read(seq){const s=(await api('story?id='+encodeURIComponent(param))).item;if(seq!==version)return;current=s;reply=null;document.title=s.title+' · 67书院';main.innerHTML=`<div class="reader"><div class="row readtools">${button('back','返回','ArrowLeft','text')}<div class="inline">${small('smaller','缩小字号','Minus')}<span id="size">${font}</span>${small('larger','放大字号','Plus')}${small('copy','复制链接','Share2')}${small('dark','切换明暗',night?'Sun':'Moon')}</div></div>${renderArticle(s)}<section class="sheet" id="comments"><h2>评论 <span class="total" id="ncomments">${s.comments}</span></h2>${user?`<form id="comment"><div id="replyto"></div><textarea name="body" aria-label="评论内容" placeholder="说说你的感受…" required maxlength="800" rows="3"></textarea><div class="end"><button class="primary">${icon('Send',16)}发布评论</button></div></form>`:`<p class="muted">${button('login','登录','','link')} 后可以评论和回复。</p>`}<div id="replies"></div><div id="nextcomments"></div></section></div>`;
  if(s.seriesId && user)api('progress',{id:s.id,seriesId:s.seriesId}).catch(()=>{});
  await comments();if(location.hash.endsWith('/comments'))$('#comments')?.scrollIntoView()}
 const requestedBook=()=>param==='new'?(location.hash.split('/')[3]||''):'';
 const draftKey=()=>`draft-${user?.id}-${requestedBook()?'series-'+requestedBook():param||'new'}`;
-function draftPayload(){let form=$('#editor');const v=Object.fromEntries(new FormData(form));return {...v,seriesId:v.seriesId||null,chapter:v.seriesId&&v.chapter?Number(v.chapter):null,cover:Number(v.cover),id:edited?.id||null,version:edited?.updated||0}}
-function cacheDraft(){if(!$('#editor')||!user)return;let v=draftPayload();let ok=store.set(draftKey(),JSON.stringify(v));$('#autosave').textContent=ok?'已暂存至本机':'请手动保存';$('#words').textContent=Array.from(v.body.replace(/\s/g,'')).length+' 字'}
+function draftPayload(){let form=$('#editor');const v=Object.fromEntries(new FormData(form));return {...v,media:mediaEditor?.items()||[],seriesId:v.seriesId||null,chapter:v.seriesId&&v.chapter?Number(v.chapter):null,cover:Number(v.cover),id:edited?.id||null,version:edited?.updated||0}}
+function cacheDraft(){if(!$('#editor')||!user)return;if($('#editor').dataset.sending)return;let v=draftPayload();v.media=mediaEditor?.cached()||v.media;let ok=store.set(draftKey(),JSON.stringify(v));$('#autosave').textContent=ok?'已暂存至本机':'请手动保存';$('#words').textContent=Array.from(plainText(v.body,v.media).replace(/\s/g,'')).length+' 字'}
 async function write(seq){
  if(!user){main.innerHTML=empty('登录后开始创作','',button('login','登录','','primary'));return}
  const requested=requestedBook();
@@ -154,8 +157,10 @@ async function write(seq){
  if(requested&&(!b||b.complete))throw Error('找不到可续写的连载，请回到「我的连载」查看');
  let cache;try{cache=JSON.parse(store.get(draftKey()))}catch{}
  const v=cache?.version===(edited?.updated||0)?{...edited,...cache}:(edited||{cover:b?.cover??8,category:b?.category??'日常',seriesId:b?.id,chapter:b?.nextNumber});
-const live=edited?.visibility==='public';main.innerHTML=`<div class="writer"><div class="row"><h1>${live?'编辑作品':'写小说'}</h1>${button('me','我的作品','ArrowLeft','text')}</div><form id="editor" class="sheet">${serial.controls(books,v,edited)}<input type="text" name="title" aria-label="作品标题" placeholder="为故事起个名字" value="${esc(v.title)}" maxlength="65" class="big"><div class="fields"><label class="field">分类<select name="category">${categories.map(k=>`<option ${k===v.category?'selected':''}>${k}</option>`).join('')}</select></label><label class="field">摘要（可选）<input name="summary" placeholder="留空则自动截取正文" value="${esc(v.summary)}" maxlength="150"></label></div><details><summary><img id="mini" alt="" src="images/${v.cover}.webp"> 选择封面 ${icon('ChevronDown')}</summary><div class="covers">${covers.map((i,n)=>`<label><input type="radio" aria-label="封面 ${n+1}" name="cover" value="${i}" ${v.cover===i?'checked':''}><img src="images/${i}.webp" alt=""></label>`).join('')}</div></details><textarea name="body" class="body" maxlength="50000" aria-label="小说正文" placeholder="在这里，写下他们的故事…">${esc(v.body)}</textarea><div class="row publish"><small><span id="words">${Array.from((v.body||'').replace(/\s/g,'')).length} 字</span> · <span id="autosave">${cache?.version===(edited?.updated||0)?'已恢复本机暂存':'本机自动暂存'}</span></small><div class="inline">${button('preview','预览','Eye','text')}${live?'':button('draft','存草稿','FileText','soft')}<button class="primary" ${edited?.hidden?'disabled':''}>${live?'保存修改':'发布作品'}</button></div></div><small>${edited?.hidden?'已下架，原因：'+esc(edited.reason)+'。可复制原文，或联系管理员复核。':'请发布原创虚构内容，尊重他人隐私。发布后所有人可读。'}</small></form></div>`;serial.selection(edited,false)}
-async function publish(draft){if(!$('#editor').reportValidity())return;const v=draftPayload();if(!v.title.trim()&&!v.body.trim())throw Error('先写点内容吧');if(!draft&&(!v.title.trim()||!v.body.trim()))throw Error('请填写标题和正文');const key=draftKey();const form=$('#editor');if(form.dataset.sending)return;
+const live=edited?.visibility==='public';main.innerHTML=`<div class="writer"><div class="row"><h1>${live?'编辑作品':'写小说'}</h1>${button('me','我的作品','ArrowLeft','text')}</div><form id="editor" class="sheet">${serial.controls(books,v,edited)}<input type="text" name="title" aria-label="作品标题" placeholder="为故事起个名字" value="${esc(v.title)}" maxlength="65" class="big"><div class="fields"><label class="field">分类<select name="category">${categories.map(k=>`<option ${k===v.category?'selected':''}>${k}</option>`).join('')}</select></label><label class="field">摘要（可选）<input name="summary" placeholder="留空则自动截取正文" value="${esc(v.summary)}" maxlength="150"></label></div><details><summary><img id="mini" alt="" src="images/${v.cover}.webp"> 选择封面 ${icon('ChevronDown')}</summary><div class="covers">${covers.map((i,n)=>`<label><input type="radio" aria-label="封面 ${n+1}" name="cover" value="${i}" ${v.cover===i?'checked':''}><img src="images/${i}.webp" alt=""></label>`).join('')}</div></details>${mediaTools(icon)}<textarea name="body" class="body" maxlength="50000" aria-label="小说正文" placeholder="在这里，写下他们的故事…">${esc(v.body)}</textarea><div class="row publish"><small><span id="words">${Array.from(plainText(v.body||'',v.media).replace(/\s/g,'')).length} 字</span> · <span id="autosave">${cache?.version===(edited?.updated||0)?'已恢复本机暂存':'本机自动暂存'}</span></small><div class="inline">${button('preview','预览','Eye','text')}${live?'':button('draft','存草稿','FileText','soft')}<button class="primary" ${edited?.hidden?'disabled':''}>${live?'保存修改':'发布作品'}</button></div></div><small>${edited?.hidden?'已下架，原因：'+esc(edited.reason)+'。可复制原文，或联系管理员复核。':'请发布原创虚构内容，尊重他人隐私。发布后所有人可读。'}</small></form></div>`;serial.selection(edited,false);
+ mediaEditor=attachEditor({form:$('#editor'),initial:v.media,api,token:()=>token,cache:cacheDraft,notify,icon,esc,show});
+}
+async function publish(draft){mediaEditor?.validate();if(!$('#editor').reportValidity())return;const v=draftPayload();if(!v.title.trim()&&!v.body.trim())throw Error('先写点内容吧');if(!draft&&(!v.title.trim()||!v.body.trim()))throw Error('请填写标题和正文');const key=draftKey();const form=$('#editor');if(form.dataset.sending)return;
  form.dataset.sending='yes';
  const editable=[...form.elements].filter(el=>!el.disabled);
  editable.forEach(el=>el.disabled=true);
@@ -171,7 +176,7 @@ let runningArchive = null,
   lastArchive = null;
 function archiveControls() {
   return `<div class="admin-export">
-    <div class="export-intro"><span class="export-mark">${icon('Files', 21)}</span><div><strong>全站离线阅读</strong><small>公开作品、章节目录、评论和图片 · HTML 压缩包</small></div></div>
+    <div class="export-intro"><span class="export-mark">${icon('Files', 21)}</span><div><strong>全站离线阅读</strong><small>公开作品、章节目录、评论和配图视频 · HTML 压缩包</small></div></div>
     ${button('download-pages', '下载页面', 'Download', 'primary', 'aria-describedby="export-note"')}
     <div id="export-note" role="status" aria-live="polite" hidden></div>
   </div>`;
@@ -199,8 +204,8 @@ function renderArchive() {
   } else if (lastArchive) {
     const { pages, totals, zip, book, stamp, skipped } = lastArchive;
     status.innerHTML = `<div class="export-done">${icon('CircleCheck', 16)}已生成 ${pages} 个 HTML 页面，含 ${totals.articles} 篇正文、${totals.books} 部连载和 ${totals.comments} 条评论。</div>
-      <div>解压后打开 <b>index.html</b>。${skipped ? '有 ' + skipped + ' 张图片暂时无法下载，已用默认样式代替。' : ''}</div>
-      <div class="export-links"><a href="${zip}" download="67书院-全站页面-${stamp}.zip">${icon('Download', 15)}重新下载 ZIP</a><a href="${book}" download="67书院-合订本-${stamp}.html">${icon('FileText', 15)}单独下载合订本 HTML</a></div>`;
+      <div>解压后打开 <b>index.html</b>。${skipped ? '有 ' + skipped + ' 个媒体文件未能保存，已在正文中标注。' : ''}</div>
+      <div class="export-links"><a href="${zip}" download="67书院-全站页面-${stamp}.zip">${icon('Download', 15)}重新下载 ZIP</a><a href="${book}" download="67书院-合订本-${stamp}.html">${icon('FileText', 15)}单独下载合订本 HTML（不含视频）</a></div>`;
   } else status.textContent = '';
 }
 async function exportPages() {
@@ -217,7 +222,7 @@ async function exportPages() {
     if (bar) bar.value = percent;
   }
   try {
-    const { createArchive } = await import('./archive.js?v=67-7');
+    const { createArchive } = await import('./archive.js?v=67-10');
     const result = await createArchive({ api, signal: operation.signal, report });
     if (operation.signal.aborted || !user?.admin || route !== 'admin' || runningArchive !== operation)
       return;
@@ -251,7 +256,7 @@ let previous='';async function paint(){
  painting++;
  try {return await paintRoute()} finally {painting--}
 }
-async function paintRoute(){trafficPanel.stop();const seq=++version;activity++;main.classList.remove('no-stories');modal.close();const h=location.hash.slice(2).split('/');previous=route;route=h[0]||'';if(route!=='admin')releaseArchive();param=h[1]||'';if(route!==''){keyword='';category=''}current=null;header();document.title='67书院 · 汪嘉昱 & 任奕行';window.scrollTo(0,0);main.innerHTML='<div class="wait">轻轻翻页…</div>';try{if(route==='story')await read(seq);else if(route==='write')await write(seq);else if(route==='series')await serial.directory(param,seq);else if(['me','shelf'].includes(route))await account();else if(route==='admin'&&param==='traffic'&&user?.admin)await trafficPanel.start();else if(route==='admin')await admin(seq);else await home()}catch(e){if(seq===version)main.innerHTML=empty(e.message,'',button('home','回首页','','soft')+button('retry','重试','','soft'))}}
+async function paintRoute(){mediaEditor?.destroy();mediaEditor=null;trafficPanel.stop();const seq=++version;activity++;main.classList.remove('no-stories');modal.close();const h=location.hash.slice(2).split('/');previous=route;route=h[0]||'';if(route!=='admin')releaseArchive();param=h[1]||'';if(route!==''){keyword='';category=''}current=null;header();document.title='67书院 · 汪嘉昱 & 任奕行';window.scrollTo(0,0);main.innerHTML='<div class="wait">轻轻翻页…</div>';try{if(route==='story')await read(seq);else if(route==='write')await write(seq);else if(route==='series')await serial.directory(param,seq);else if(['me','shelf'].includes(route))await account();else if(route==='admin'&&param==='traffic'&&user?.admin)await trafficPanel.start();else if(route==='admin')await admin(seq);else await home()}catch(e){if(seq===version)main.innerHTML=empty(e.message,'',button('home','回首页','','soft')+button('retry','重试','','soft'))}}
 async function interact(el){let {do:act,kind,id,value,action}=el.dataset;switch(act){
  case 'home':keyword=category='';go('');break;case 'back':if(route==='story'&&current?.seriesId)go('series/'+current.seriesId);else if(previous==='shelf'||previous==='me')history.back();else go('');break;
  case 'admin':case 'me':case 'shelf':go(act);break;case 'retry':await paint();break;
@@ -264,7 +269,7 @@ async function interact(el){let {do:act,kind,id,value,action}=el.dataset;switch(
  case 'book-remove':serial.confirmRemove(id);break;
  case 'follow-book':if(user)await serial.toggleFollow(el);else{afterLogin=async()=>{await serial.toggleFollow(el);await paint()};auth()}break;
  case 'write':gate(()=>go('write'));break;case 'edit':go('write/'+current.id);break;case 'draft':await publish(true);break;
- case 'preview':{const v=draftPayload();show(v.title||'预览',`<div class="prose">${textBody(v.body)||'还没有正文'}</div>`,'wide');break}
+ case 'preview':{mediaEditor?.validate();const v=draftPayload();show(v.title||'预览',`<div class="prose">${renderBody(v,textBody,mediaEditor?.previewUrls())||'还没有正文'}</div>`,'wide');break}
  case 'login':case 'register':auth(act);break;case 'close':{let registered=!!$('.newid');modal.close();afterLogin=null;if(registered)await paint();break;}
  case 'continue':{modal.close();const fn=afterLogin;afterLogin=null;if(fn)await fn();else await paint();break}
  case 'portrait':{
@@ -294,7 +299,7 @@ async function interact(el){let {do:act,kind,id,value,action}=el.dataset;switch(
  case 'stop-download':runningArchive?.abort();break;
  case 'adminTab':adminTab=value;adminSearch='';step=0;await paint();break;
  case 'locate':adminTab=kind==='story'?'stories':'comments';adminSearch=id;step=0;await paint();break;
- case 'inspect':{let s=(await api('admin/detail?id='+id)).item;show(s.title,`<div class="prose">${textBody(s.body)}</div>`,'wide');break}
+ case 'inspect':{let s=(await api('admin/detail?id='+id)).item;show(s.title,`<div class="prose">${renderBody(s,textBody,new Map())}</div>`,'wide');inspectMedia(s,modal,token,textBody);break}
  case 'prev':case 'next':step+=act==='next'?1:-1;await adminRows();break;
  case 'change':ask(adminLabels[action],action==='suspend'?'对方会立即退出，恢复账号前无法再次登录。':'此操作将写入管理记录。',async note=>{await api('admin/change',{id,action,note:note||''});notify('已'+adminLabels[action]);if(action==='hide'&&route==='story')go('');else await paint()},'确认',['hide','silence','suspend'].includes(action));break;
  case 'searchpop':show('搜索作品','<form id="mobileSearch"><input maxlength="70" name="q" placeholder="输入标题、摘要或作者"><button class="primary full">搜索</button></form>');break;
@@ -417,9 +422,23 @@ async function refreshVisible() {
       if(!result || !valid())return;
       // The comment form is deliberately outside the replaced elements.
       if(JSON.stringify(s)!==JSON.stringify(current)){
+        const sameMedia=JSON.stringify(s.media)===JSON.stringify(current.media);
+        const keepBody=sameMedia&&s.body===current.body;
         current=s;
         document.title=s.title+' · 67书院';
-        $('.reader article.sheet').outerHTML=renderArticle(s);
+        const article=$('.reader article.sheet');
+        if(keepBody && s.media?.length){
+          // Preserve the live video node (and playback position) during reactions and comments.
+          const fragment=document.createElement('template');fragment.innerHTML=renderArticle(s);
+          const updated=fragment.content.querySelector('article');
+          const prose=article.querySelector('.prose');
+          for(const node of [...article.children])if(node!==prose)node.remove();
+          let after=false;
+          for(const node of [...updated.children]){
+            if(node.matches('.prose')){after=true;continue}
+            if(after)article.append(node);else article.insertBefore(node,prose);
+          }
+        }else article.outerHTML=renderArticle(s);
       }
       $('#ncomments').textContent=s.comments;
       commentPage=result.page;
